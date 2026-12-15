@@ -18,3 +18,6 @@ export const IMAGES = {
   team: "https://unsplash.com/photos/-mrDqr1LWmw/download?w=1400",
   meeting: "https://unsplash.com/photos/7Nu4atuZN1U/download?w=1400",
 };
+
+/** Cities the team works from (shown on the landing page). */
+export const CITIES = ["Bhopal (HQ)", "Delhi", "Mumbai", "Bengaluru", "Kolkata", "Pune", "Dubai", "London", "Singapore", "New York", "Toronto", "Sydney"];

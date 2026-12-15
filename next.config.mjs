@@ -1,6 +1,10 @@
+import { initOpenNextCloudflareForDev } from "@opennextjs/cloudflare";
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
-  images: { remotePatterns: [{ protocol: "https", hostname: "images.unsplash.com" }, { protocol: "https", hostname: "unsplash.com" }] },
 };
 export default nextConfig;
+
+// Lets `npm run dev` use Cloudflare bindings locally (harmless if you never deploy to Cloudflare)
+initOpenNextCloudflareForDev();

@@ -4,7 +4,7 @@ import { motion } from "framer-motion";
 import { ArrowRight, CheckCircle2, Lock, Mail } from "lucide-react";
 import Link from "next/link";
 import { useActionState, useState } from "react";
-import Globe from "@/components/Globe";
+import WorkflowStage from "@/components/WorkflowStage";
 import { Avatar } from "@/components/ui";
 import { signIn } from "./actions";
 
@@ -26,7 +26,7 @@ export default function LoginForm({ demo, demoUsers, next }: { demo: boolean; de
           <span className="grid h-8 w-8 place-items-center rounded-lg bg-gradient-to-br from-brand-500 to-aqua-500"><CheckCircle2 size={18} /></span>
           <span className="font-display text-lg font-semibold">WorkPulse</span>
         </Link>
-        <div className="mx-auto w-full max-w-md"><Globe /></div>
+        <div className="mx-auto w-full max-w-xl"><WorkflowStage compact /></div>
         <div>
           <h2 className="font-display text-3xl font-semibold tracking-tight">Welcome back.</h2>
           <p className="mt-2 max-w-md text-white/55">See what your team finished today, what is pending and what needs your attention.</p>

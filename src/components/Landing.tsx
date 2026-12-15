@@ -1,11 +1,11 @@
 "use client";
 
 import { motion, useScroll, useTransform } from "framer-motion";
-import { ArrowRight, BarChart3, Bell, CalendarClock, CheckCircle2, Globe2, Image as ImageIcon, Mail, MessageCircle, Send, ShieldCheck, Star, Users } from "lucide-react";
+import { ArrowRight, BarChart3, Bell, CalendarClock, CheckCircle2, MapPin, Image as ImageIcon, ShieldCheck, Star, Users } from "lucide-react";
 import Link from "next/link";
 import { useRef } from "react";
-import { IMAGES } from "@/lib/config";
-import Globe, { OFFICES } from "./Globe";
+import { CITIES, IMAGES } from "@/lib/config";
+import WorkflowStage from "./WorkflowStage";
 import { AnimatedNumber, Reveal, TiltCard } from "./ui";
 
 const FEATURES = [
@@ -17,11 +17,6 @@ const FEATURES = [
   { icon: BarChart3, title: "Performance analytics", text: "Daily to yearly views by person and department: completion, on-time delivery and quality." },
 ];
 
-const CHANNELS = [
-  { icon: Mail, name: "Email", color: "from-brand-500 to-indigo-400" },
-  { icon: MessageCircle, name: "WhatsApp", color: "from-emerald-500 to-green-400" },
-  { icon: Send, name: "Telegram", color: "from-sky-500 to-aqua-400" },
-];
 
 function Img({ src, alt, className }: { src: string; alt: string; className?: string }) {
   // eslint-disable-next-line @next/next/no-img-element
@@ -56,7 +51,7 @@ export default function Landing() {
           <div className="hidden items-center gap-8 text-sm text-white/60 md:flex">
             <a href="#features" className="hover:text-white">Features</a>
             <a href="#flow" className="hover:text-white">How it works</a>
-            <a href="#global" className="hover:text-white">Global teams</a>
+            <a href="#global" className="hover:text-white">Teams</a>
           </div>
           <Link href="/login" className="btn-primary">
             Sign in <ArrowRight size={16} />
@@ -89,35 +84,12 @@ export default function Landing() {
             </Link>
             <a href="#flow" className="btn-ghost px-6 py-3 text-base">See how it works</a>
           </motion.div>
-          <div className="mt-10 flex items-center gap-4">
-            {CHANNELS.map((c, i) => (
-              <motion.div key={c.name} initial={{ opacity: 0, scale: 0.8 }} animate={{ opacity: 1, scale: 1 }} transition={{ delay: 0.35 + i * 0.1 }} className="flex items-center gap-2 text-sm text-white/60">
-                <span className={`grid h-9 w-9 place-items-center rounded-xl bg-gradient-to-br ${c.color}`}>
-                  <c.icon size={17} className="text-white" />
-                </span>
-                {c.name}
-              </motion.div>
-            ))}
-          </div>
         </div>
 
-        <div className="relative mx-auto w-full max-w-[600px]">
-          <div aria-hidden className="absolute inset-[12%] rounded-full bg-brand-500/30 blur-[90px]" />
-          <Globe />
-          {/* floating notification cards */}
-          <motion.div initial={{ opacity: 0, x: 30 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: 0.8 }} className="absolute right-0 top-[14%] animate-float">
-            <div className="glass-strong flex items-center gap-3 px-4 py-3">
-              <span className="grid h-9 w-9 place-items-center rounded-lg bg-emerald-500/20"><CheckCircle2 size={18} className="text-emerald-300" /></span>
-              <div><p className="text-sm font-medium">Campaign creatives</p><p className="text-xs text-white/50">Completed · proof attached</p></div>
-            </div>
-          </motion.div>
-          <motion.div initial={{ opacity: 0, x: -30 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: 1.05 }} className="absolute bottom-[18%] left-0 animate-float [animation-delay:1.5s]">
-            <div className="glass-strong flex items-center gap-3 px-4 py-3">
-              <span className="grid h-9 w-9 place-items-center rounded-lg bg-emerald-500/20"><MessageCircle size={18} className="text-emerald-300" /></span>
-              <div><p className="text-sm font-medium">WhatsApp reminder sent</p><p className="text-xs text-white/50">3 tasks due today</p></div>
-            </div>
-          </motion.div>
-          <motion.div initial={{ opacity: 0, y: 30 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 1.3 }} className="absolute bottom-[2%] right-[8%] animate-float [animation-delay:3s]">
+        <div className="relative mx-auto w-full max-w-[640px]">
+          <div aria-hidden className="absolute inset-[15%] rounded-full bg-brand-500/25 blur-[100px]" />
+          <WorkflowStage />
+          <motion.div initial={{ opacity: 0, x: -30 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: 1.1 }} className="absolute bottom-[6%] left-0 animate-float">
             <div className="glass-strong flex items-center gap-3 px-4 py-3">
               <span className="grid h-9 w-9 place-items-center rounded-lg bg-rose-500/20"><Bell size={18} className="text-rose-300" /></span>
               <div><p className="text-sm font-medium">Overdue alert</p><p className="text-xs text-white/50">Sent to owner and manager</p></div>
@@ -133,7 +105,7 @@ export default function Landing() {
             { v: 3, s: "", l: "Delivery channels" },
             { v: 4, s: "", l: "Automatic reports" },
             { v: 100, s: "%", l: "Audit trail on every task" },
-            { v: OFFICES.length, s: "+", l: "Cities on the team map" },
+            { v: CITIES.length, s: "+", l: "Cities connected" },
           ].map((x) => (
             <div key={x.l} className="p-6 text-center md:p-8">
               <div className="font-display text-4xl font-semibold text-gradient md:text-5xl"><AnimatedNumber value={x.v} suffix={x.s} /></div>
@@ -250,12 +222,12 @@ export default function Landing() {
           <div aria-hidden className="absolute -right-32 -top-32 h-96 w-96 rounded-full bg-aqua-500/20 blur-[100px]" />
           <div className="grid items-center gap-10 lg:grid-cols-2">
             <Reveal>
-              <span className="grid h-12 w-12 place-items-center rounded-xl bg-aqua-500/15"><Globe2 className="text-aqua-300" /></span>
+              <span className="grid h-12 w-12 place-items-center rounded-xl bg-aqua-500/15"><MapPin className="text-aqua-300" /></span>
               <h2 className="mt-6 font-display text-4xl font-semibold tracking-tight">One standard of accountability, wherever the team sits</h2>
               <p className="mt-4 text-lg text-white/55">Studios in Bhopal, faculty across India and partners abroad all work from the same tasks, the same deadlines and the same reports, with every time shown in your local time zone.</p>
               <div className="mt-8 flex flex-wrap gap-2">
-                {OFFICES.map((o) => (
-                  <span key={o.name} className="rounded-full border border-white/10 bg-white/5 px-3 py-1 text-xs text-white/70">{o.name}</span>
+                {CITIES.map((o) => (
+                  <span key={o} className="rounded-full border border-white/10 bg-white/5 px-3 py-1 text-xs text-white/70">{o}</span>
                 ))}
               </div>
             </Reveal>
