@@ -3,7 +3,7 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { isSupabaseConfigured } from "@/lib/config";
-import { DEMO_COOKIE } from "@/lib/repo";
+import { DEMO_COOKIE, resolveLoginEmail } from "@/lib/repo";
 import { supabaseServer } from "@/lib/supabase";
 
 export async function signIn(_: unknown, form: FormData) {
@@ -13,8 +13,10 @@ export async function signIn(_: unknown, form: FormData) {
     redirect(next);
   }
   const sb = await supabaseServer();
-  const { error } = await sb.auth.signInWithPassword({ email: String(form.get("email")), password: String(form.get("password")) });
-  if (error) return { error: "Email or password is incorrect." };
+  const email = await resolveLoginEmail(String(form.get("login") ?? ""));
+  if (!email) return { error: "Username or password is incorrect." };
+  const { error } = await sb.auth.signInWithPassword({ email, password: String(form.get("password")) });
+  if (error) return { error: "Username or password is incorrect." };
   redirect(next);
 }
 

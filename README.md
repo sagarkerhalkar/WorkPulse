@@ -24,6 +24,40 @@ Built with Next.js 15 (App Router) · TypeScript · Tailwind CSS · Framer Motio
 
 ---
 
+## How it works, from zero
+
+### Who can do what
+| Access level | Who | Can |
+|---|---|---|
+| **Admin** | CEO, directors | Everything: see all work, assign to anyone, **add, edit, deactivate and delete people**, reset passwords |
+| **Manager** | Department heads | Assign and track work for the people who report to them (directly or indirectly), review quality |
+| **Employee** | Everyone else | See their own tasks, update status, attach proof, change their own password |
+
+### First day (one time)
+1. Connect the database (section 3a) and open the app. Because nobody exists yet, it shows **First-time setup**.
+2. Create the admin (the CEO): name, email, **username** and **password**, all chosen by you. That screen never appears again.
+3. Go to **Team → Add person** for each person. Fill in:
+   - name, title, department
+   - who they report to
+   - access level
+   - email, username and password (or click **Generate**)
+   - WhatsApp number
+4. Share each person's username and password with them privately. They sign in with their **username or email**, and can change their password under **My account**.
+
+### Every day
+- **Leaders** click **Assign work**, choose a title, details, deadline, priority and one or more people. Each person gets an alert at once.
+- **Employees** open the task, click **Start working**, attach proof (a link, photo or video) and click **Mark as completed**. The assigner is told.
+- **The assigner** reviews the proof and **rates it 1–5** or **sends it back for rework**.
+- **The automatic messages** go out on schedule (see section 3e). No one has to chase anyone.
+
+### Managing people (admins)
+- **Add:** go to Team → Add person.
+- **Edit details or change access level:** go to Team and click the pencil on a person's card.
+- **Forgot password:** open the person (pencil) and type a new password in "Set a new password". It works immediately. There is no email reset, because the admin controls passwords.
+- **Someone left:** open the person and untick **Active**. They can no longer sign in, but their past work stays in the reports. You can tick Active again to restore them.
+- **Added by mistake:** open the person and choose **Delete permanently**. This only works if they have no tasks; otherwise deactivate them.
+- **Safety rules:** you can't delete or remove admin access from yourself, and the last admin can't be deleted.
+
 ## 1. Run it on your PC (Windows, Mac or Linux)
 
 You need **Node.js 20 or newer** (https://nodejs.org, LTS version) and **Git**.
@@ -87,7 +121,7 @@ npm run cf:deploy
 ### a) Database (Supabase, free tier is fine)
 1. Create a project at https://supabase.com.
 2. In **SQL Editor**, run `supabase/schema.sql`.
-3. In **Authentication → Users**, add each person (email + password). Then add a row for them in the `employees` table: name, role, department, manager, WhatsApp number in `+91…` format. The bottom of `schema.sql` has an example for the first admin.
+3. Open the app. It shows **First-time setup**, where you create the admin. After that, add everyone else from **Team → Add person** (no SQL needed).
 4. Put the project URL, anon key and service-role key in `.env.local` (copy `.env.example`), and in Cloudflare's variables.
 
 ### b) Email

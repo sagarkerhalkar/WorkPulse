@@ -8,6 +8,8 @@ export interface Employee {
   id: string;
   name: string;
   email: string;
+  username: string | null; // optional short login ID, e.g. "ananya"
+  active: boolean;
   role: Role;
   title: string;
   department: string;

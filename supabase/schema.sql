@@ -18,6 +18,7 @@ create table if not exists employees (
   auth_user_id     uuid unique references auth.users(id) on delete set null,
   name             text not null,
   email            text not null unique,
+  username         text unique,         -- optional short login ID, e.g. "ananya"
   role             role_t not null default 'employee',
   title            text not null default '',
   department       text not null default 'General',
@@ -50,6 +51,9 @@ create table if not exists tasks (
 create index if not exists tasks_assigned_to_idx on tasks(assigned_to, status);
 create index if not exists tasks_deadline_idx on tasks(deadline) where status <> 'completed';
 create index if not exists tasks_created_idx on tasks(created_at desc);
+
+-- If you created the tables with an older version of this file, this adds the new column safely
+alter table employees add column if not exists username text unique;
 
 -- Timeline: every status change = when / from / who
 create table if not exists task_updates (
@@ -115,8 +119,5 @@ insert into storage.buckets (id, name, public) values ('proofs', 'proofs', true)
 on conflict (id) do nothing;
 
 -- ---------------------------------------------------------------- first admin
--- 1) Create the user in Supabase: Authentication -> Users -> Add user (email + password).
--- 2) Then link them (replace the email):
--- insert into employees (auth_user_id, name, email, role, title, department)
--- select id, 'Your CEO Name', email, 'admin', 'Chief Executive Officer', 'Leadership'
--- from auth.users where email = 'ceo@yourcompany.com';
+-- Nothing to do here. Open the app: the first time, it shows a setup screen where you create
+-- the admin (CEO) with your own username and password. After that, add people from Team -> Add person.

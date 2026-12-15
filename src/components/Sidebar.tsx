@@ -2,7 +2,7 @@
 
 import clsx from "clsx";
 import { motion } from "framer-motion";
-import { BarChart3, Bell, CheckCircle2, LayoutDashboard, ListTodo, LogOut, Plus, Users } from "lucide-react";
+import { BarChart3, Bell, CheckCircle2, LayoutDashboard, ListTodo, LogOut, Plus, UserCog, Users } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { signOut } from "@/app/login/actions";
@@ -14,6 +14,7 @@ const NAV = [
   { href: "/team", label: "Team", icon: Users, leader: true },
   { href: "/analytics", label: "Analytics", icon: BarChart3 },
   { href: "/notifications", label: "Notifications", icon: Bell, leader: true },
+  { href: "/account", label: "My account", icon: UserCog },
 ];
 
 export default function Sidebar({ user, demo }: { user: { name: string; title: string; role: string }; demo: boolean }) {

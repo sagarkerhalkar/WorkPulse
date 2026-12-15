@@ -60,13 +60,14 @@ export default function LoginForm({ demo, demoUsers, next }: { demo: boolean; de
           ) : (
             <div className="mt-6 space-y-4">
               <div>
-                <label className="label">Work email</label>
-                <div className="relative"><Mail size={16} className="absolute left-3.5 top-3 text-white/35" /><input name="email" type="email" required className="input pl-10" placeholder="you@company.com" /></div>
+                <label className="label">Username or email</label>
+                <div className="relative"><Mail size={16} className="absolute left-3.5 top-3 text-white/35" /><input name="login" required autoComplete="username" className="input pl-10" placeholder="e.g. ananya or you@company.com" /></div>
               </div>
               <div>
                 <label className="label">Password</label>
-                <div className="relative"><Lock size={16} className="absolute left-3.5 top-3 text-white/35" /><input name="password" type="password" required className="input pl-10" placeholder="••••••••" /></div>
+                <div className="relative"><Lock size={16} className="absolute left-3.5 top-3 text-white/35" /><input name="password" type="password" required autoComplete="current-password" className="input pl-10" placeholder="••••••••" /></div>
               </div>
+              <p className="text-xs text-white/40">Forgot your password? Ask your admin to set a new one for you.</p>
             </div>
           )}
 

@@ -26,23 +26,122 @@ export const DEMO_COOKIE = "wp_demo_user";
 export async function getCurrentUser(): Promise<Employee | null> {
   if (!isSupabaseConfigured) {
     const id = (await cookies()).get(DEMO_COOKIE)?.value;
-    return demo().employees.find((e) => e.id === id) ?? null;
+    return demo().employees.find((e) => e.id === id && e.active) ?? null;
   }
   const sb = await supabaseServer();
   const { data } = await sb.auth.getUser();
   if (!data.user) return null;
-  const { data: emp } = await supabaseAdmin().from("employees").select("*").eq("auth_user_id", data.user.id).maybeSingle();
+  const { data: emp } = await supabaseAdmin().from("employees").select("*").eq("auth_user_id", data.user.id).eq("active", true).maybeSingle();
   return (emp as Employee) ?? null;
 }
 
 export async function listEmployees(): Promise<Employee[]> {
-  if (!isSupabaseConfigured) return demo().employees;
+  if (!isSupabaseConfigured) return demo().employees.filter((e) => e.active);
   const { data } = await supabaseAdmin().from("employees").select("*").eq("active", true).order("name");
   return (data as Employee[]) ?? [];
 }
 
 export async function getEmployee(id: string) {
   return (await listEmployees()).find((e) => e.id === id) ?? null;
+}
+
+/** Everyone, including deactivated people (for the admin's people screen). */
+export async function listAllPeople(): Promise<Employee[]> {
+  if (!isSupabaseConfigured) return demo().employees;
+  const { data } = await supabaseAdmin().from("employees").select("*").order("name");
+  return (data as Employee[]) ?? [];
+}
+
+export async function countPeople(): Promise<number> {
+  if (!isSupabaseConfigured) return demo().employees.length;
+  const { count } = await supabaseAdmin().from("employees").select("id", { count: "exact", head: true });
+  return count ?? 0;
+}
+
+/** Login accepts a username or an email. Returns the email to sign in with. */
+export async function resolveLoginEmail(idOrEmail: string): Promise<string | null> {
+  const v = idOrEmail.trim().toLowerCase();
+  if (v.includes("@")) return v;
+  if (!isSupabaseConfigured) return demo().employees.find((e) => e.username === v)?.email ?? null;
+  const { data } = await supabaseAdmin().from("employees").select("email").eq("username", v).eq("active", true).maybeSingle();
+  return data?.email ?? null;
+}
+
+export type PersonInput = {
+  name: string;
+  email: string;
+  username: string | null;
+  role: Employee["role"];
+  title: string;
+  department: string;
+  manager_id: string | null;
+  city: string;
+  whatsapp: string | null;
+};
+
+/** Creates the login account (with the password YOU choose) and the employee profile. */
+export async function createPerson(input: PersonInput, password: string): Promise<Employee> {
+  const all = await listAllPeople();
+  if (all.some((e) => e.email.toLowerCase() === input.email.toLowerCase())) throw new Error("Someone already uses this email.");
+  if (input.username && all.some((e) => e.username === input.username)) throw new Error("This username is already taken.");
+  if (!isSupabaseConfigured) {
+    const e: Employee = { id: `e${uid()}`, ...input, active: true, telegram_chat_id: null, joined_at: new Date().toISOString().slice(0, 10) };
+    demo().employees.push(e);
+    return e;
+  }
+  const sb = supabaseAdmin();
+  const { data: auth, error } = await sb.auth.admin.createUser({ email: input.email, password, email_confirm: true, user_metadata: { name: input.name } });
+  if (error) throw new Error(error.message);
+  const { data, error: e2 } = await sb.from("employees").insert({ ...input, auth_user_id: auth.user.id }).select().single();
+  if (e2) {
+    await sb.auth.admin.deleteUser(auth.user.id); // roll back so nothing is half-created
+    throw new Error(e2.message);
+  }
+  return data as Employee;
+}
+
+export async function updatePerson(id: string, patch: Partial<PersonInput> & { active?: boolean }, newPassword?: string) {
+  if (!isSupabaseConfigured) {
+    const e = demo().employees.find((x) => x.id === id);
+    if (e) Object.assign(e, patch);
+    return;
+  }
+  const sb = supabaseAdmin();
+  const { data: row, error } = await sb.from("employees").update(patch).eq("id", id).select("auth_user_id").single();
+  if (error) throw new Error(error.message);
+  if (row?.auth_user_id) {
+    const authPatch: { password?: string; email?: string; ban_duration?: string } = {};
+    if (newPassword) authPatch.password = newPassword;
+    if (patch.email) authPatch.email = patch.email;
+    if (patch.active === false) authPatch.ban_duration = "876000h"; // blocks sign-in
+    if (patch.active === true) authPatch.ban_duration = "none";
+    if (Object.keys(authPatch).length) {
+      const { error: e2 } = await sb.auth.admin.updateUserById(row.auth_user_id, authPatch);
+      if (e2) throw new Error(e2.message);
+    }
+  }
+}
+/**
+ * Permanently deletes a person and their login. Only allowed when they have no tasks;
+ * otherwise deactivate them so reports keep their history.
+ */
+export async function deletePerson(id: string) {
+  const tasks = await listAllTasks();
+  if (tasks.some((t) => t.assigned_to === id || t.assigned_by === id)) {
+    throw new Error("This person has tasks in the history, so they can't be deleted. Untick Active instead: they lose access and reports stay correct.");
+  }
+  if (!isSupabaseConfigured) {
+    const d = demo();
+    d.employees = d.employees.filter((e) => e.id !== id);
+    d.employees.forEach((e) => e.manager_id === id && (e.manager_id = null));
+    return;
+  }
+  const sb = supabaseAdmin();
+  const { data: row } = await sb.from("employees").select("auth_user_id").eq("id", id).maybeSingle();
+  await sb.from("employees").update({ manager_id: null }).eq("manager_id", id);
+  const { error } = await sb.from("employees").delete().eq("id", id);
+  if (error) throw new Error(error.message);
+  if (row?.auth_user_id) await sb.auth.admin.deleteUser(row.auth_user_id);
 }
 
 export async function linkTelegram(employeeId: string, chatId: string) {

@@ -1,21 +1,34 @@
-import { MapPin } from "lucide-react";
+import { CheckCircle2, MapPin, Pencil, UserPlus } from "lucide-react";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Avatar, PageHeader, StaggerItem, Stagger, TiltCard } from "@/components/ui";
-import { getCurrentUser, listEmployees, listVisibleTasks, reportsOf } from "@/lib/repo";
+import { getCurrentUser, listAllPeople, listEmployees, listVisibleTasks, reportsOf } from "@/lib/repo";
 import { inPeriod, summarize } from "@/lib/stats";
 
 export const metadata = { title: "Team" };
 
-export default async function TeamPage() {
+export default async function TeamPage({ searchParams }: { searchParams: Promise<{ added?: string; deleted?: string }> }) {
+  const sp = await searchParams;
   const me = (await getCurrentUser())!;
   if (me.role === "employee") redirect("/dashboard");
   const [people, tasks] = await Promise.all([listEmployees(), listVisibleTasks(me)]);
   const team = me.role === "admin" ? people : people.filter((p) => reportsOf(me, people).has(p.id));
   const depts = [...new Set(team.map((p) => p.department))];
+  const admin = me.role === "admin";
+  const inactive = admin ? (await listAllPeople()).filter((p) => !p.active) : [];
 
   return (
     <div className="mx-auto max-w-7xl">
-      <PageHeader title="Team" subtitle={`${team.length} people across ${depts.length} departments · performance for the last 90 days`} />
+      <PageHeader
+        title="Team"
+        subtitle={`${team.length} people across ${depts.length} departments · performance for the last 90 days`}
+        action={admin && <Link href="/team/new" className="btn-primary"><UserPlus size={16} /> Add person</Link>}
+      />
+      {(sp.added || sp.deleted) && (
+        <div className="mb-6 flex items-center gap-2 rounded-xl border border-emerald-400/20 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-200">
+          <CheckCircle2 size={16} /> {sp.added ? "Person added. Share their username (or email) and password with them." : "Person deleted."}
+        </div>
+      )}
       {depts.map((d) => (
         <section key={d} className="mb-10">
           <h2 className="mb-4 text-sm font-medium uppercase tracking-[0.18em] text-white/45">{d}</h2>
@@ -33,8 +46,10 @@ export default async function TeamPage() {
                         <p className="truncate text-xs text-white/50">{p.title}</p>
                       </div>
                       <span className="rounded-full bg-white/5 px-2 py-0.5 text-[11px] capitalize text-white/55">{p.role}</span>
+                      {admin && <Link href={`/team/${p.id}`} aria-label={`Edit ${p.name}`} className="grid h-8 w-8 place-items-center rounded-lg text-white/45 hover:bg-white/10 hover:text-white"><Pencil size={14} /></Link>}
                     </div>
-                    <div className="mt-4 flex items-center gap-3 text-xs text-white/45">
+                    {p.username && <p className="mt-3 text-xs text-white/40">Login: <span className="font-mono text-white/65">{p.username}</span></p>}
+                    <div className="mt-2 flex items-center gap-3 text-xs text-white/45">
                       <span className="flex items-center gap-1"><MapPin size={12} />{p.city}</span>
                       {mgr && <span>Reports to {mgr.name}</span>}
                     </div>
@@ -58,6 +73,20 @@ export default async function TeamPage() {
           </Stagger>
         </section>
       ))}
+      {inactive.length > 0 && (
+        <section className="mb-10">
+          <h2 className="mb-4 text-sm font-medium uppercase tracking-[0.18em] text-white/35">Inactive (no access)</h2>
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+            {inactive.map((p) => (
+              <Link key={p.id} href={`/team/${p.id}`} className="glass flex items-center gap-3 p-4 opacity-60 transition hover:opacity-100">
+                <Avatar name={p.name} size={36} />
+                <span className="min-w-0 flex-1"><span className="block truncate text-sm font-medium">{p.name}</span><span className="block truncate text-xs text-white/45">{p.title}</span></span>
+                <Pencil size={14} className="text-white/40" />
+              </Link>
+            ))}
+          </div>
+        </section>
+      )}
     </div>
   );
 }
