@@ -14,7 +14,7 @@ const ACTION_LABEL: Record<string, string> = {
   assigned: "assigned the task", acknowledged: "acknowledged", started: "started work", unblocked: "resumed after a blocker", subtask_done: "completed a milestone",
   subtask_reopened: "reopened a milestone", subtask_added: "added a milestone", update: "posted an update", document_added: "added a document", blocked: "reported a blocker",
   on_hold: "put the task on hold", resumed: "resumed the task", submitted: "submitted for review", approved: "approved and closed", changes_requested: "requested changes",
-  reopened: "reopened the task", proof_added: "attached work proof", edited: "edited the task", reassigned: "reassigned the task", reassigned: "reassigned the task", edited: "edited the task", cancelled: "cancelled the task", deadline_changed: "changed the deadline", extension_requested: "requested an extension", extension_rejected: "rejected the extension",
+  reopened: "reopened the task", proof_added: "attached work proof", edited: "edited the task", reassigned: "reassigned the task", cancelled: "cancelled the task", deadline_changed: "changed the deadline", extension_requested: "requested an extension", extension_rejected: "rejected the extension",
 };
 
 export default async function TaskPage({ params }: { params: Promise<{ id: string }> }) {
