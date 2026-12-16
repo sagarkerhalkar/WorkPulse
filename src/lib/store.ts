@@ -1,6 +1,6 @@
 import "server-only";
 import { isSupabaseConfigured } from "./config";
-import { demoSeed } from "./demo-data";
+import { demoPeople, demoSeed } from "./demo-data";
 import { supabaseAdmin } from "./supabase";
 import type { Activity, Department, Employee, ExtensionRequest, Meeting, NotificationLog, Subtask, Task } from "./types";
 
@@ -25,9 +25,14 @@ export type TableName = keyof Tables;
 type Where<T> = Partial<Record<keyof T, string | boolean | null>>;
 
 type DemoDB = { [K in TableName]: Tables[K][] };
-const g = globalThis as unknown as { __ccDemo?: DemoDB };
+const g = globalThis as unknown as { __ccDemo?: DemoDB; __ccDemoVersion?: string };
+/** Changes whenever the demo team changes, so a running dev server picks up new demo data after `git pull`. */
+const DEMO_VERSION = demoPeople.map((p) => `${p.id}:${p.name}:${p.role}`).join("|");
 function demo(): DemoDB {
-  if (!g.__ccDemo) g.__ccDemo = demoSeed();
+  if (!g.__ccDemo || g.__ccDemoVersion !== DEMO_VERSION) {
+    g.__ccDemo = demoSeed();
+    g.__ccDemoVersion = DEMO_VERSION;
+  }
   return g.__ccDemo;
 }
 
