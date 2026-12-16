@@ -1,4 +1,4 @@
-import type { Activity, Employee, ExtensionRequest, Meeting, NotificationLog, Priority, Status, Subtask, Task } from "./types";
+import type { Activity, Department, Employee, ExtensionRequest, Meeting, NotificationLog, Priority, Status, Subtask, Task } from "./types";
 
 /**
  * DEMO DATA — fictional people that mirror the proposal's structure (this repository is public,
@@ -73,7 +73,7 @@ export function demoSeed() {
 
   function make(o: {
     title: string; assignee: string; by?: string; priority: Priority; created: number; deadline: number; status: Status; meeting?: string | null;
-    subs?: [string, number, boolean][]; collaborators?: string[]; desc?: string; late?: boolean; extended?: number;
+    subs?: [string, number, boolean][]; collaborators?: string[]; desc?: string; late?: boolean; extended?: number; proof?: boolean;
   }) {
     const id = `t${++n}`;
     const owner = people.find((p) => p.id === o.assignee)!;
@@ -96,7 +96,7 @@ export function demoSeed() {
       approved_at: approved ? iso(approved) : null, cancelled_at: null,
       delay_reason: o.late && submitted ? "Waiting on inputs from another team." : null,
       last_activity_at: iso(approved ?? submitted ?? started ?? ack ?? o.created),
-      documents: [{ label: "Brief", url: "https://docs.google.com/" }], dependencies: [],
+      documents: [{ label: "Brief", url: "https://docs.google.com/" }], dependencies: [], proof_required: o.proof ?? true,
       deliverables: submitted ? [{ label: "Final deliverable", url: "https://drive.google.com/", by: o.assignee, at: iso(submitted) }] : [],
     };
     tasks.push(t);
@@ -124,12 +124,12 @@ export function demoSeed() {
   yt.documents.push({ label: "Last season's calendar", url: "https://sheets.google.com/" });
   make({ title: "Class 10 to 11 transition strategy", assignee: "u5", priority: "critical", created: now - 8 * DAY, deadline: now - DAY, status: "in_progress", meeting: "m2", subs: [["Student survey summary", 3, true], ["Draft strategy deck", 6, false]] });
   make({ title: "Support escalation workflow", assignee: "u6", priority: "high", created: now - 3 * DAY, deadline: now + 4 * DAY, status: "assigned", meeting: "m1" });
-  make({ title: "Recruitment requirements review", assignee: "u3", priority: "medium", created: now - 6 * DAY, deadline: now + 2 * DAY, status: "submitted", meeting: "m1" });
+  make({ title: "Recruitment requirements review", assignee: "u3", priority: "medium", created: now - 6 * DAY, deadline: now + 2 * DAY, status: "submitted", meeting: "m1", proof: false });
   const notif = make({ title: "Task notification integration", assignee: "u12", by: "u7", priority: "high", created: now - 4 * DAY, deadline: now + 7 * DAY, status: "blocked", meeting: "m2", subs: [["Email provider setup", 2, true], ["WhatsApp templates approved", 5, false], ["Cron jobs live", 7, false]] });
   make({ title: "Thumbnail design guidelines", assignee: "u8", priority: "medium", created: now - 10 * DAY, deadline: now - 2 * DAY, status: "approved", meeting: "m3" });
   make({ title: "Commerce campaign strategy", assignee: "u4", priority: "high", created: now - 12 * DAY, deadline: now - 4 * DAY, status: "acknowledged", meeting: "m1" });
   make({ title: "CUET content planning", assignee: "u4", priority: "medium", created: now - 10 * DAY, deadline: now - 2 * DAY, status: "in_progress" });
-  make({ title: "Studio lighting upgrade", assignee: "u11", priority: "medium", created: now - 2 * DAY, deadline: now + 1 * DAY, status: "in_progress", meeting: "m3", subs: [["Get 3 vendor quotes", 1, true], ["Install & test", 3, false]] });
+  make({ proof: false, title: "Studio lighting upgrade", assignee: "u11", priority: "medium", created: now - 2 * DAY, deadline: now + 1 * DAY, status: "in_progress", meeting: "m3", subs: [["Get 3 vendor quotes", 1, true], ["Install & test", 3, false]] });
   make({ title: "Board exam reels edit", assignee: "u13", priority: "high", created: now - 5 * DAY, deadline: now + 2 * DAY, status: "changes_requested", late: false });
   make({ title: "Monthly category review", assignee: "u4", priority: "medium", created: now - 4 * DAY, deadline: now + 12 * DAY, status: "submitted" });
   make({ title: "Hiring plan: video editors", assignee: "u3", priority: "high", created: now - 20 * DAY, deadline: now + 3 * DAY, status: "in_progress", meeting: "m1", extended: 5 });
@@ -162,5 +162,8 @@ export function demoSeed() {
   msg("u2", "extension_requested", "Extension requested: Class 10 to 11 transition strategy", "t2", 6);
   msg("u6", "ack_reminder", "Please acknowledge: Support escalation workflow", "t3", 40, "whatsapp");
 
-  return { employees: people, tasks, subtasks, activity, extension_requests, meetings, notification_log };
+  const heads: Record<string, string> = { "CEO's Office": "u1", HR: "u3", "Commerce & CUET": "u4", "Humanities & Science": "u5", "Support & Tech": "u6", IT: "u7", "Creative & Production": "u8" };
+  const departments: Department[] = Object.entries(heads).map(([name, head_id], i) => ({ id: `d${i + 1}`, name, head_id, created_at: iso(now - 400 * DAY) }));
+
+  return { departments, employees: people, tasks, subtasks, activity, extension_requests, meetings, notification_log };
 }

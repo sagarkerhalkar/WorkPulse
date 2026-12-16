@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { isSupabaseConfigured } from "@/lib/config";
+import { createDepartment, deleteDepartment, DeptError, updateDepartment } from "@/lib/departments";
 import { canManagePeople, isSuper } from "@/lib/permissions";
 import { createPerson, deletePerson, getCurrentUser, listAllPeople, updatePerson, type PersonInput } from "@/lib/people";
 import type { Employee } from "@/lib/types";
@@ -121,3 +122,21 @@ export async function deletePersonAction(id: string): Promise<Result> {
   revalidatePath("/team");
   redirect("/team?deleted=1");
 }
+
+/* ------------------------------------------------------------- departments */
+
+async function deptRun(fn: (me: Employee) => Promise<unknown>, ok: string): Promise<Result> {
+  const me = await getCurrentUser();
+  if (!me) redirect("/login");
+  try {
+    await fn(me);
+  } catch (e) {
+    if (e instanceof DeptError) return { error: e.message };
+    throw e;
+  }
+  revalidatePath("/team");
+  return { ok };
+}
+export const createDepartmentAction = async (name: string, head: string) => deptRun((me) => createDepartment(me, name, head || null), "Department created.");
+export const updateDepartmentAction = async (id: string, name: string, head: string) => deptRun((me) => updateDepartment(me, id, name, head || null), "Department saved.");
+export const deleteDepartmentAction = async (id: string) => deptRun((me) => deleteDepartment(me, id), "Department deleted.");

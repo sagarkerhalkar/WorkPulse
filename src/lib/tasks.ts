@@ -94,6 +94,7 @@ export interface NewTask {
   subtasks: { title: string; deadline: string | null }[];
   documents: LinkRef[];
   dependencies: string[];
+  proof_required: boolean;
 }
 
 export async function createTask(me: Employee, input: NewTask): Promise<Task> {
@@ -132,6 +133,7 @@ export async function createTask(me: Employee, input: NewTask): Promise<Task> {
     documents: input.documents,
     deliverables: [],
     dependencies: input.dependencies,
+    proof_required: input.proof_required,
   });
   for (const [i, s] of input.subtasks.entries()) {
     await insert("subtasks", { task_id: task.id, title: s.title, deadline: s.deadline, done: false, completed_at: null, position: i });
@@ -212,6 +214,15 @@ export async function addDocument(me: Employee, taskId: string, doc: LinkRef) {
   await log(t, me, "document_added", doc.label);
 }
 
+/** Work proof attached before (or alongside) submission. Links may be internal file links (/api/files/...). */
+export async function addDeliverable(me: Employee, taskId: string, d: LinkRef) {
+  const t = await load(taskId);
+  if (!isOwner(t, me) && !t.collaborators.includes(me.id)) throw new Denied("Only the owner or collaborators can attach work proof.");
+  if (!isOpen(t) || t.status === "submitted") throw new Denied("This task is not open for new proof.");
+  await update("tasks", taskId, { deliverables: [...t.deliverables, { ...d, by: me.id, at: now() }] });
+  await log(t, me, "proof_added", d.label);
+}
+
 export async function reportBlocker(me: Employee, taskId: string, note: string) {
   const t = await load(taskId);
   if (!isOwner(t, me)) throw new Denied("Only the assignee can report a blocker.");
@@ -234,7 +245,7 @@ export async function submitForReview(me: Employee, taskId: string, deliverable:
   if (!isOwner(t, me)) throw new Denied("Only the assignee can submit this task.");
   if (!["in_progress", "acknowledged", "changes_requested", "assigned"].includes(t.status)) throw new Denied("This task can't be submitted right now.");
   const deliverables = deliverable ? [...t.deliverables, { ...deliverable, by: me.id, at: now() }] : t.deliverables;
-  if (!deliverables.length) throw new Denied("Add the final deliverable (a link) before submitting.");
+  if (t.proof_required && !deliverables.length) throw new Denied("This task needs work proof: add the link to your finished work before submitting.");
   const late = Date.now() > +new Date(t.deadline);
   if (late && !delayReason.trim()) throw new Denied("This is past the deadline: explain the delay before submitting.");
   await update("tasks", taskId, {
@@ -246,7 +257,7 @@ export async function submitForReview(me: Employee, taskId: string, deliverable:
     acknowledged_at: t.acknowledged_at ?? now(),
     started_at: t.started_at ?? now(),
   });
-  await log(t, me, "submitted", late ? `Late: ${delayReason.trim()}` : deliverable ? `Deliverable: ${deliverable.label}` : null);
+  await log(t, me, "submitted", late ? `Late: ${delayReason.trim()}` : deliverable ? `Deliverable: ${deliverable.label}` : deliverables.length ? null : "Submitted without a proof link (optional for this task)");
   const reviewer = (await listPeople()).find((p) => p.id === t.reviewer_id);
   if (reviewer)
     await notify(reviewer, { kind: "submitted", taskId, subject: `Submitted for review: ${t.title}`, text: `${me.name} submitted ${t.code} for your review.${late ? `\nDelay reason: ${delayReason}` : ""}\n${link(t)}` }, ["email"]);
@@ -316,6 +327,57 @@ export async function decideExtension(me: Employee, reqId: string, approveIt: bo
   else await log(t, me, "extension_rejected", note || null);
   const owner = (await listPeople()).find((p) => p.id === r.requested_by);
   if (owner && !approveIt) await notify(owner, { kind: "extension_rejected", taskId: t.id, subject: `Extension not approved: ${t.title}`, text: `The current deadline stays: ${fmtDateTime(t.deadline)}.${note ? `\n${note}` : ""}` }, ["email"]);
+}
+
+/* ------------------------------------------------------------- edit / reassign */
+
+export interface TaskEdit {
+  title: string;
+  description: string;
+  priority: Priority;
+  assignee_id: string;
+  reviewer_id: string;
+  collaborators: string[];
+  proof_required: boolean;
+}
+
+/** Super Admin (or the person who assigned it) can edit everything except the deadline history. */
+export async function editTask(me: Employee, taskId: string, e: TaskEdit) {
+  const t = await load(taskId);
+  if (!isSuper(me) && t.assigned_by !== me.id) throw new Denied("Only the CEO's Office or the person who assigned this task can edit it.");
+  if (!e.title.trim()) throw new Denied("The title can't be empty.");
+  const people = await listPeople();
+  if (e.assignee_id !== t.assignee_id) {
+    const allowed = new Set((await assignablePeople(me)).map((p) => p.id));
+    if (!allowed.has(e.assignee_id)) throw new Denied("You can only reassign to people in your reporting line.");
+  }
+  const changes: string[] = [];
+  if (e.title.trim() !== t.title) changes.push("title");
+  if (e.description !== t.description) changes.push("description");
+  if (e.priority !== t.priority) changes.push(`priority → ${PRIORITY_LABEL[e.priority]}`);
+  if (e.reviewer_id !== t.reviewer_id) changes.push(`reviewer → ${people.find((p) => p.id === e.reviewer_id)?.name}`);
+  if (e.proof_required !== t.proof_required) changes.push(e.proof_required ? "work proof now required" : "work proof now optional");
+  if (e.collaborators.join() !== t.collaborators.join()) changes.push("collaborators");
+  const newOwner = e.assignee_id !== t.assignee_id ? people.find((p) => p.id === e.assignee_id) : null;
+  await update("tasks", taskId, {
+    title: e.title.trim(),
+    description: e.description,
+    priority: e.priority,
+    reviewer_id: e.reviewer_id,
+    collaborators: e.collaborators.filter((c) => c !== e.assignee_id),
+    proof_required: e.proof_required,
+    ...(newOwner ? { assignee_id: newOwner.id, department: newOwner.department, status: "assigned" as Status, acknowledged_at: null } : {}),
+  });
+  if (newOwner) {
+    await log(t, me, "reassigned", `${people.find((p) => p.id === t.assignee_id)?.name ?? "?"} → ${newOwner.name}`);
+    const fresh = (await one("tasks", taskId))!;
+    await notify(newOwner, {
+      kind: "task_assigned", taskId, subject: `Task reassigned to you: ${fresh.title}`,
+      text: `Hi ${first(newOwner.name)}, ${me.name} reassigned ${fresh.code} to you. Deadline: ${fmtDate(fresh.deadline)}. Please acknowledge it: ${link(fresh)}`,
+      whatsappTemplate: { name: "task_assigned", params: [first(newOwner.name), fresh.title, me.name, PRIORITY_LABEL[fresh.priority], fmtDate(fresh.deadline), "-"] },
+    }, ["whatsapp", "email"]);
+  }
+  if (changes.length) await log(t, me, "edited", changes.join(", "));
 }
 
 /* ------------------------------------------------------------- meetings (proposal §07) */

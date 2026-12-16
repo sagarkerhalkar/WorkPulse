@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { saveProofFile } from "@/lib/files";
 import { fromLocalIST } from "@/lib/format";
 import { getCurrentUser } from "@/lib/people";
 import * as T from "@/lib/tasks";
@@ -67,6 +68,7 @@ export async function createTaskAction(_: Result, form: FormData): Promise<Resul
       subtasks: subTitles.map((t, i) => ({ title: t.trim(), deadline: subDates[i] ? fromLocalIST(subDates[i]) : null })).filter((s) => s.title),
       documents,
       dependencies: form.getAll("dependencies").map(String).filter(Boolean),
+      proof_required: str(form, "proof") !== "optional",
     });
   } catch (e) {
     if (e instanceof T.Denied) return { error: e.message };
@@ -102,3 +104,52 @@ export const decideExtensionAction = async (id: string, reqId: string, approve: 
   run(id, (u) => T.decideExtension(u, reqId, approve, note), approve ? "Extension approved." : "Extension rejected.");
 export const documentAction = async (id: string, label: string, link: string) =>
   run(id, (u) => { const ok = url(link.trim()); if (!ok) throw new T.Denied("Links must start with https://"); return T.addDocument(u, id, { label: label.trim() || "Reference", url: ok }); }, "Document added.");
+export const editTaskAction = async (id: string, e: T.TaskEdit) => run(id, (u) => T.editTask(u, id, e), "Task updated.");
+
+/** Submit for review with an optional link, an optional uploaded file and an optional note. */
+export async function submitFormAction(form: FormData): Promise<Result> {
+  const id = String(form.get("id"));
+  const label = str(form, "label");
+  const link = str(form, "link");
+  const delay = str(form, "delay");
+  const note = str(form, "note");
+  const file = form.get("file");
+  return run(id, async (u) => {
+    if (link && !url(link)) throw new T.Denied("The link must start with https://");
+    const proofs: LinkRef[] = [];
+    if (file instanceof File && file.size > 0) {
+      try {
+        const saved = await saveProofFile(id, file);
+        proofs.push({ label: label || saved.name, url: saved.url });
+      } catch (e) {
+        throw new T.Denied((e as Error).message);
+      }
+    }
+    if (link) proofs.push({ label: label || "Work proof", url: link });
+    for (const p of proofs.slice(1)) await T.addDeliverable(u, id, p);
+    await T.submitForReview(u, id, proofs[0] ?? null, delay);
+    if (note) await T.addUpdate(u, id, `Completion note: ${note}`);
+  }, "Submitted for review. Your reviewer has been notified.");
+}
+
+/** Attach work proof (link or file) at any time before submitting. */
+export async function proofFormAction(form: FormData): Promise<Result> {
+  const id = String(form.get("id"));
+  const label = str(form, "label");
+  const link = str(form, "link");
+  const file = form.get("file");
+  return run(id, async (u) => {
+    if (file instanceof File && file.size > 0) {
+      let saved;
+      try {
+        saved = await saveProofFile(id, file);
+      } catch (e) {
+        throw new T.Denied((e as Error).message);
+      }
+      await T.addDeliverable(u, id, { label: label || saved.name, url: saved.url });
+    } else if (link) {
+      if (!url(link)) throw new T.Denied("The link must start with https://");
+      await T.addDeliverable(u, id, { label: label || "Work proof", url: link });
+    } else throw new T.Denied("Choose a file or paste a link.");
+  }, "Work proof attached.");
+}

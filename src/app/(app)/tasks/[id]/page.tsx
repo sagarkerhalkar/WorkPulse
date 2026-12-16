@@ -1,11 +1,11 @@
-import { ArrowLeft, ExternalLink, FileText, GitBranch, Link2, NotebookPen, Users } from "lucide-react";
+import { ArrowLeft, ExternalLink, FileText, GitBranch, Link2, NotebookPen, Paperclip, Users } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Avatar, Empty, PriorityTag, Progress, StatusBadge, Tabs } from "@/components/ui";
 import { fmtDate, fmtDateTime, fmtFull, relDeadline } from "@/lib/format";
 import { canApprove, canCancel, canChangeDeadline, isSuper } from "@/lib/permissions";
 import { getCurrentUser, listAllPeople } from "@/lib/people";
-import { canView, taskBundle } from "@/lib/tasks";
+import { assignablePeople, canView, taskBundle } from "@/lib/tasks";
 import { STATUS_LABEL, isOverdue, progressOf, type Activity } from "@/lib/types";
 import Milestones from "./Milestones";
 import TaskActions from "./TaskActions";
@@ -14,7 +14,7 @@ const ACTION_LABEL: Record<string, string> = {
   assigned: "assigned the task", acknowledged: "acknowledged", started: "started work", unblocked: "resumed after a blocker", subtask_done: "completed a milestone",
   subtask_reopened: "reopened a milestone", subtask_added: "added a milestone", update: "posted an update", document_added: "added a document", blocked: "reported a blocker",
   on_hold: "put the task on hold", resumed: "resumed the task", submitted: "submitted for review", approved: "approved and closed", changes_requested: "requested changes",
-  reopened: "reopened the task", cancelled: "cancelled the task", deadline_changed: "changed the deadline", extension_requested: "requested an extension", extension_rejected: "rejected the extension",
+  reopened: "reopened the task", proof_added: "attached work proof", edited: "edited the task", reassigned: "reassigned the task", reassigned: "reassigned the task", edited: "edited the task", cancelled: "cancelled the task", deadline_changed: "changed the deadline", extension_requested: "requested an extension", extension_rejected: "rejected the extension",
 };
 
 export default async function TaskPage({ params }: { params: Promise<{ id: string }> }) {
@@ -30,6 +30,9 @@ export default async function TaskPage({ params }: { params: Promise<{ id: strin
   const pending = extensions.find((x) => x.status === "pending") ?? null;
   const isOwner = me.id === t.assignee_id;
   const isCollab = t.collaborators.includes(me.id);
+  const canEdit = isSuper(me) || t.assigned_by === me.id;
+  const assignees = canEdit ? (await assignablePeople(me)).map((p) => ({ id: p.id, name: p.name })) : [];
+  const reviewers = canEdit ? people.filter((p) => p.active && p.role !== "member").map((p) => ({ id: p.id, name: p.name })) : [];
 
   const ActivityRow = ({ a }: { a: Activity }) => (
     <li className="flex gap-3 py-2.5">
@@ -49,7 +52,7 @@ export default async function TaskPage({ params }: { params: Promise<{ id: strin
       <section className="glass relative overflow-hidden p-4 md:p-6">
         <div aria-hidden className={`absolute -right-24 -top-24 h-64 w-64 rounded-full blur-[90px] ${overdue ? "bg-rose-500/25" : t.status === "approved" ? "bg-emerald-500/20" : "bg-brand-500/25"}`} />
         <div className="relative">
-          <div className="flex flex-wrap items-center gap-2 text-xs"><span className="font-mono text-white/50">{t.code}</span><PriorityTag priority={t.priority} /><StatusBadge status={t.status} overdue={overdue} />{overdue && <span className="text-white/45">{STATUS_LABEL[t.status]}</span>}</div>
+          <div className="flex flex-wrap items-center gap-2 text-xs"><span className="font-mono text-white/50">{t.code}</span><PriorityTag priority={t.priority} /><StatusBadge status={t.status} overdue={overdue} />{overdue && <span className="text-white/45">{STATUS_LABEL[t.status]}</span>}<span className={`rounded-md px-2 py-0.5 text-[11px] ring-1 ${t.proof_required ? "bg-white/5 text-white/70 ring-white/15" : "bg-white/[0.03] text-white/45 ring-white/10"}`}>{t.proof_required ? "Proof required" : "Proof optional"}</span></div>
           <h1 className="mt-2 font-display text-2xl font-semibold tracking-tight md:text-3xl">{t.title}</h1>
           <dl className="mt-4 grid grid-cols-2 gap-3 text-sm lg:grid-cols-4">
             <div><dt className="text-[11px] uppercase tracking-wider text-white/40">Assigned to</dt><dd className="mt-0.5 flex items-center gap-1.5 font-medium"><Avatar name={owner?.name ?? "?"} size={20} />{owner?.name}</dd></div>
@@ -73,6 +76,8 @@ export default async function TaskPage({ params }: { params: Promise<{ id: strin
             status={t.status}
             deadline={t.deadline}
             hasDeliverable={t.deliverables.length > 0}
+            proofRequired={t.proof_required}
+            edit={canEdit && !["approved", "cancelled"].includes(t.status) ? { title: t.title, description: t.description, priority: t.priority, assignee_id: t.assignee_id, reviewer_id: t.reviewer_id, collaborators: t.collaborators, proof_required: t.proof_required, assignees, reviewers } : null}
             late={overdue || Date.now() > +new Date(t.deadline)}
             pending={pending ? { id: pending.id, to: fmtDateTime(pending.requested_deadline), reason: pending.reason, by: P(pending.requested_by)?.name ?? "" } : null}
             can={{ owner: isOwner, collab: isCollab, approve: canApprove(t, me), deadline: canChangeDeadline(t, me), cancel: canCancel(t, me), hold: isSuper(me) || t.assigned_by === me.id, decide: isSuper(me) }}
@@ -110,8 +115,24 @@ export default async function TaskPage({ params }: { params: Promise<{ id: strin
               {
                 key: "deliverables", label: "Deliverables", count: t.deliverables.length,
                 content: t.deliverables.length ? (
-                  <ul className="space-y-2">{t.deliverables.map((d, i) => <li key={i}><a href={d.url} target="_blank" rel="noreferrer" className="flex items-center gap-3 rounded-xl border border-white/5 bg-white/[0.03] p-3 hover:border-brand-400/40"><Link2 size={16} className="shrink-0 text-brand-200" /><span className="min-w-0"><span className="block truncate text-sm font-medium">{d.label}</span><span className="text-xs text-white/40">{P(d.by)?.name} · {fmtDateTime(d.at)}</span></span><ExternalLink size={13} className="ml-auto shrink-0 text-white/30" /></a></li>)}</ul>
-                ) : <Empty>No deliverables yet. The owner attaches the final link when submitting for review.</Empty>,
+                  <ul className="grid gap-2 sm:grid-cols-2">{t.deliverables.map((d, i) => {
+                    const file = d.url.startsWith("/api/files/");
+                    const img = file && /\.(png|jpe?g|gif|webp|avif)$/i.test(d.url);
+                    const vid = file && /\.(mp4|webm|mov)$/i.test(d.url);
+                    return (
+                      <li key={i} className="overflow-hidden rounded-xl border border-white/5 bg-white/[0.03]">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        {img && <a href={d.url} target="_blank" rel="noreferrer"><img src={d.url} alt={d.label} loading="lazy" className="h-36 w-full object-cover" /></a>}
+                        {vid && <video src={d.url} controls preload="metadata" className="h-36 w-full bg-black object-contain" />}
+                        <a href={d.url} target="_blank" rel="noreferrer" className="flex items-center gap-3 p-3 hover:bg-white/[0.04]">
+                          {file ? <Paperclip size={16} className="shrink-0 text-aqua-300" /> : <Link2 size={16} className="shrink-0 text-brand-200" />}
+                          <span className="min-w-0"><span className="block truncate text-sm font-medium">{d.label}</span><span className="text-xs text-white/40">{file ? "Uploaded file" : "Link"} · {P(d.by)?.name} · {fmtDateTime(d.at)}</span></span>
+                          <ExternalLink size={13} className="ml-auto shrink-0 text-white/30" />
+                        </a>
+                      </li>
+                    );
+                  })}</ul>
+                ) : <Empty>No work proof yet. The owner attaches a link or uploads a file (photo, video, PDF) when submitting.</Empty>,
               },
               { key: "activity", label: "Activity", count: activity.length, content: <ul className="divide-y divide-white/5">{activity.slice(0, 40).map((a) => <ActivityRow key={a.id} a={a} />)}</ul> },
               {

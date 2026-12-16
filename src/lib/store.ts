@@ -2,7 +2,7 @@ import "server-only";
 import { isSupabaseConfigured } from "./config";
 import { demoSeed } from "./demo-data";
 import { supabaseAdmin } from "./supabase";
-import type { Activity, Employee, ExtensionRequest, Meeting, NotificationLog, Subtask, Task } from "./types";
+import type { Activity, Department, Employee, ExtensionRequest, Meeting, NotificationLog, Subtask, Task } from "./types";
 
 /**
  * One tiny storage API used by all business logic.
@@ -12,6 +12,7 @@ import type { Activity, Employee, ExtensionRequest, Meeting, NotificationLog, Su
  */
 
 export interface Tables {
+  departments: Department;
   employees: Employee;
   tasks: Task;
   subtasks: Subtask;

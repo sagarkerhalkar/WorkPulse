@@ -29,6 +29,14 @@ create table if not exists employees (
   joined_at        date not null default current_date
 );
 
+-- ------------------------------------------------------------ departments
+create table if not exists departments (
+  id         uuid primary key default gen_random_uuid(),
+  name       text not null unique,
+  head_id    uuid references employees(id) on delete set null,
+  created_at timestamptz not null default now()
+);
+
 -- ------------------------------------------------------------ meetings (Minutes of Meeting)
 create table if not exists meetings (
   id           uuid primary key default gen_random_uuid(),
@@ -73,8 +81,10 @@ create table if not exists tasks (
   last_activity_at   timestamptz not null default now(),
   documents          jsonb not null default '[]',           -- [{label,url}]
   deliverables       jsonb not null default '[]',           -- [{label,url,by,at}]
-  dependencies       uuid[] not null default '{}'
+  dependencies       uuid[] not null default '{}',
+  proof_required     boolean not null default true     -- chosen when assigning
 );
+alter table tasks add column if not exists proof_required boolean not null default true;
 create index if not exists tasks_assignee_idx on tasks(assignee_id, status);
 create index if not exists tasks_deadline_idx on tasks(deadline) where status not in ('approved', 'cancelled');
 create index if not exists tasks_meeting_idx on tasks(meeting_id);
@@ -144,12 +154,17 @@ create unique index if not exists notification_dedupe_idx on notification_log(de
 -- The app reads and writes only from the server (service-role key) after checking the signed-in
 -- user's role. RLS is ON with no public policies, so nothing is reachable from a browser directly.
 alter table employees          enable row level security;
+alter table departments        enable row level security;
 alter table meetings           enable row level security;
 alter table tasks              enable row level security;
 alter table subtasks           enable row level security;
 alter table activity           enable row level security;
 alter table extension_requests enable row level security;
 alter table notification_log   enable row level security;
+
+-- Private bucket for work-proof files (photos, videos, PDFs). Opened only through the app.
+insert into storage.buckets (id, name, public, file_size_limit) values ('proofs', 'proofs', false, 26214400)
+on conflict (id) do nothing;
 
 -- First admin: just open the app. The first time, it shows a setup screen to create the
 -- Super Admin with your own username and password. Add everyone else from Team -> Add person.

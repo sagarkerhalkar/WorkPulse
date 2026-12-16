@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import PersonForm from "@/components/PersonForm";
+import { departmentNames } from "@/lib/departments";
 import { PageHeader } from "@/components/ui";
 import { isSupabaseConfigured } from "@/lib/config";
 import { getCurrentUser, listPeople } from "@/lib/people";
@@ -18,7 +19,7 @@ export default async function NewPersonPage() {
       <PersonForm
         action={addPersonAction}
         managers={people.filter((p) => p.role !== "member").map((p) => ({ id: p.id, name: p.name, title: p.title }))}
-        departments={[...new Set(people.map((p) => p.department))].sort()}
+        departments={await departmentNames()}
         demo={!isSupabaseConfigured}
         superAdmin={isSuper(me)}
       />

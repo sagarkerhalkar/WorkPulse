@@ -18,6 +18,7 @@ export default function NewTaskForm(props: { me: string; assignees: Opt[]; every
   const [subs, setSubs] = useState<{ k: number; title: string; date: string }[]>([{ k: 1, title: "", date: "" }]);
   const [docs, setDocs] = useState([{ k: 1 }]);
   const [collab, setCollab] = useState<string[]>([]);
+  const [proof, setProof] = useState<"required" | "optional">("required");
 
   return (
     <form action={action} className="glass space-y-5 p-4 md:p-6">
@@ -63,6 +64,19 @@ export default function NewTaskForm(props: { me: string; assignees: Opt[]; every
           </select>
         </div>
       </div>
+
+      <fieldset>
+        <legend className="label">Work proof when submitting</legend>
+        <input type="hidden" name="proof" value={proof} />
+        <div className="grid gap-2 sm:grid-cols-2" role="radiogroup">
+          {([["required", "Proof required", "Owner must attach a link to the finished work (Drive, Sheet, video…) to submit."], ["optional", "Proof optional", "Owner can submit with just a note; a link is welcome but not needed."]] as const).map(([v, t, d]) => (
+            <button type="button" key={v} role="radio" aria-checked={proof === v} onClick={() => setProof(v)} className={`rounded-xl border p-3 text-left transition ${proof === v ? "border-brand-400/60 bg-brand-500/15" : "border-white/10 bg-white/[0.02] hover:bg-white/[0.05]"}`}>
+              <span className="flex items-center gap-2 text-sm font-medium"><span className={`h-3.5 w-3.5 rounded-full border ${proof === v ? "border-brand-300 bg-brand-400" : "border-white/30"}`} />{t}</span>
+              <span className="mt-1 block text-xs text-white/50">{d}</span>
+            </button>
+          ))}
+        </div>
+      </fieldset>
 
       <fieldset>
         <legend className="label">Subtasks / milestones (each with its own deadline)</legend>

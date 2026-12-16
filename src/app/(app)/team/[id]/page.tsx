@@ -1,6 +1,7 @@
 import { notFound, redirect } from "next/navigation";
 import DeletePerson from "@/components/DeletePerson";
 import PersonForm from "@/components/PersonForm";
+import { departmentNames } from "@/lib/departments";
 import { PageHeader } from "@/components/ui";
 import { isSupabaseConfigured } from "@/lib/config";
 import { getCurrentUser, listAllPeople } from "@/lib/people";
@@ -23,7 +24,7 @@ export default async function EditPersonPage({ params }: { params: Promise<{ id:
         action={editPersonAction}
         person={person}
         managers={people.filter((p) => p.role !== "member" && p.active !== false).map((p) => ({ id: p.id, name: p.name, title: p.title }))}
-        departments={[...new Set(people.map((p) => p.department))].sort()}
+        departments={await departmentNames()}
         demo={!isSupabaseConfigured}
         superAdmin={isSuper(me)}
       />

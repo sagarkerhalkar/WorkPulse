@@ -70,6 +70,14 @@ export interface Task {
   documents: LinkRef[];
   deliverables: Deliverable[];
   dependencies: string[]; // task ids
+  proof_required: boolean; // chosen at assignment: must a work-proof link be attached to submit?
+}
+
+export interface Department {
+  id: string;
+  name: string;
+  head_id: string | null;
+  created_at: string;
 }
 
 export interface Subtask {

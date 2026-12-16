@@ -46,8 +46,11 @@ export default function PersonForm({
         <div><label className="label">Job title</label><input name="title" defaultValue={person?.title} className="input" placeholder="e.g. Content Strategist" /></div>
         <div>
           <label className="label">Department</label>
-          <input name="department" list="depts" defaultValue={person?.department} className="input" placeholder="e.g. Marketing" />
-          <datalist id="depts">{departments.map((d) => <option key={d} value={d} />)}</datalist>
+          <select name="department" required defaultValue={person?.department ?? ""} className="input">
+            <option value="" disabled>Choose a department</option>
+            {departments.map((d) => <option key={d} value={d}>{d}</option>)}
+          </select>
+          <p className="mt-1 text-[11px] text-white/35">Missing one? Create it under Team → Departments.</p>
         </div>
         <div>
           <label className="label">Reports to (manager)</label>
