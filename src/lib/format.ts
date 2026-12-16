@@ -30,3 +30,13 @@ export function toLocalIST(isoStr: string) {
   );
   return `${p.year}-${p.month}-${p.day}T${p.hour === "24" ? "00" : p.hour}:${p.minute}`;
 }
+
+/** "5m ago", "3h ago", "2d ago" */
+export function ago(d: string | number | Date, now = Date.now()) {
+  const s = Math.max(0, (now - +new Date(d)) / 1000);
+  if (s < 60) return "just now";
+  if (s < 3600) return `${Math.floor(s / 60)}m ago`;
+  if (s < 86400) return `${Math.floor(s / 3600)}h ago`;
+  if (s < 86400 * 30) return `${Math.floor(s / 86400)}d ago`;
+  return fmtDay(d);
+}

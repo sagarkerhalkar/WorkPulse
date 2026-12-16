@@ -1,8 +1,8 @@
 import type { Activity, Department, Employee, ExtensionRequest, Meeting, NotificationLog, Priority, Status, Subtask, Task } from "./types";
 
 /**
- * DEMO DATA — fictional people that mirror the proposal's structure (this repository is public,
- * so real staff names are never stored here). Real people are added from Team -> Add person.
+ * DEMO DATA: the team from the Command Centre proposal (names, designations, departments).
+ * Tasks and numbers are illustrative. With a database connected, real accounts come from Team -> Add person.
  */
 
 const DAY = 86_400_000;
@@ -22,21 +22,18 @@ const P = (
 });
 
 export const demoPeople: Employee[] = [
-  P("u1", "Arjun Mehra", "ceo", "super_admin", "CEO & Co-founder", "CEO's Office", null),
-  P("u2", "Kavya Sharma", "ceo.office", "super_admin", "Strategic Initiatives & Communications", "CEO's Office", "u1"),
-  P("u3", "Neha Bansal", "hr.head", "core", "HR Head", "HR", "u1"),
-  P("u4", "Riya Kulkarni", "commerce.head", "core", "Category Head, Commerce & CUET", "Commerce & CUET", "u1"),
-  P("u5", "Karthik Iyer", "humanities.head", "core", "Category Head, Humanities & Science", "Humanities & Science", "u1"),
-  P("u6", "Varun Saxena", "support.head", "core", "Support & Tech Head", "Support & Tech", "u1"),
-  P("u7", "Manish Tiwari", "it.head", "head", "IT Head", "IT", "u1", "Bhopal", true),
-  P("u8", "Pranav Joshi", "thumbnail.head", "head", "Thumbnail Head", "Creative & Production", "u1"),
-  P("u9", "Rahul Verma", "video.tl", "lead", "Video Editing TL", "Creative & Production", "u8"),
-  P("u10", "Sameer Khan", "design.tl", "lead", "Content Designers TL", "Creative & Production", "u8"),
-  P("u11", "Anil Yadav", "studio.tl", "lead", "Studio TL", "Creative & Production", "u7"),
-  P("u12", "Aman Gupta", "aman", "member", "Tech Team", "IT", "u7", "Noida"),
-  P("u13", "Pooja Nair", "pooja", "member", "Video Editor", "Creative & Production", "u9"),
-  P("u14", "Ishita Rao", "ishita", "member", "Content Designer", "Creative & Production", "u10"),
-  P("u15", "Deepak Patel", "deepak", "member", "Support Executive", "Support & Tech", "u6"),
+  P("u1", "Digraj Singh Rajput", "digraj", "super_admin", "CEO & Co-founder", "CEO's Office", null),
+  P("u2", "Vinti Agrawal", "vinti", "super_admin", "Strategic Initiatives & Communications", "CEO's Office", "u1"),
+  P("u3", "Ayushi Malviya", "ayushi", "core", "HR Head", "HR", "u1"),
+  P("u4", "Priyanka Kulkarni", "priyanka", "core", "Category Head, Commerce & CUET", "Commerce & CUET", "u1"),
+  P("u5", "Chandramouli", "chandramouli", "core", "Category Head, Humanities & Science", "Humanities & Science", "u1"),
+  P("u6", "Bhuven", "bhuven", "core", "Support & Tech Head", "Support & Tech", "u1"),
+  P("u7", "Sagar", "sagar", "head", "IT Head", "IT", "u1", "Bhopal", true),
+  P("u8", "Pavan", "pavan", "head", "Thumbnail Head", "Creative & Production", "u1"),
+  P("u9", "Rohan", "rohan", "lead", "Video Editing TL", "Creative & Production", "u8"),
+  P("u10", "Sahil", "sahil", "lead", "Content Designers TL", "Creative & Production", "u8"),
+  P("u11", "Ashok", "ashok", "lead", "Studio TL", "Creative & Production", "u7"),
+  P("u12", "Amit", "amit", "member", "Tech Team, Noida", "IT", "u7", "Noida"),
 ];
 
 const TITLES: Record<string, string[]> = {
@@ -131,7 +128,7 @@ export function demoSeed() {
   make({ title: "Commerce campaign strategy", assignee: "u4", priority: "high", created: now - 12 * DAY, deadline: now - 4 * DAY, status: "acknowledged", meeting: "m1" });
   make({ title: "CUET content planning", assignee: "u4", priority: "medium", created: now - 10 * DAY, deadline: now - 2 * DAY, status: "in_progress" });
   make({ proof: false, title: "Studio lighting upgrade", assignee: "u11", priority: "medium", created: now - 2 * DAY, deadline: now + 1 * DAY, status: "in_progress", meeting: "m3", subs: [["Get 3 vendor quotes", 1, true], ["Install & test", 3, false]] });
-  make({ title: "Board exam reels edit", assignee: "u13", priority: "high", created: now - 5 * DAY, deadline: now + 2 * DAY, status: "changes_requested", late: false });
+  make({ title: "Board exam reels edit", assignee: "u9", priority: "high", created: now - 5 * DAY, deadline: now + 2 * DAY, status: "changes_requested", late: false });
   make({ title: "Monthly category review", assignee: "u4", priority: "medium", created: now - 4 * DAY, deadline: now + 12 * DAY, status: "submitted" });
   make({ title: "Hiring plan: video editors", assignee: "u3", priority: "high", created: now - 20 * DAY, deadline: now + 3 * DAY, status: "in_progress", meeting: "m1", extended: 5 });
   notif.dependencies = [];

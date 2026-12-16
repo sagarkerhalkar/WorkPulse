@@ -1,6 +1,6 @@
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 
-/* Runs against DEMO mode (no database needed). Users: u2 = CEO's Office (Super Admin), u4 = Core Team, u13 = Task Assignee. */
+/* Runs against DEMO mode (no database needed). Users: u2 = CEO's Office (Super Admin), u4 = Core Team, u12 = Task Assignee. */
 
 async function as(context: BrowserContext, baseURL: string, id: string) {
   await context.clearCookies();
@@ -32,11 +32,12 @@ test("CEO's Office sees the executive overview on every main page without layout
     await noSidewaysScroll(page);
   }
   await page.goto("/dashboard");
-  await expect(page.getByRole("heading", { name: "Executive overview" })).toBeVisible();
+  await expect(page.getByText("Organisation pulse")).toBeVisible();
+  await expect(page.getByText(/Executive overview/)).toBeVisible();
 });
 
 test("every role's dashboard renders (CEO's Office, core, head, lead, assignee, tech admin)", async ({ page, context, baseURL }) => {
-  for (const id of ["u1", "u2", "u4", "u7", "u8", "u9", "u13", "u14", "u15"]) {
+  for (const id of ["u1", "u2", "u3", "u4", "u5", "u6", "u7", "u8", "u9", "u10", "u11", "u12"]) {
     await as(context, baseURL!, id);
     const res = await page.goto("/dashboard");
     expect(res?.status(), `dashboard for ${id}`).toBe(200);
@@ -49,12 +50,12 @@ test("lifecycle: assign → acknowledge → submit with evidence → approve", a
   await as(context, baseURL!, "u2");
   await page.goto("/tasks/new");
   await page.locator("#title").fill(title);
-  await page.locator("#assignee_id").selectOption("u14");
+  await page.locator("#assignee_id").selectOption("u12");
   await page.locator("input[name=sub_title]").first().fill("Draft");
   await page.getByRole("button", { name: /assign and notify/i }).click();
   await expect(page).toHaveURL(/created=NT-/);
 
-  await as(context, baseURL!, "u14");
+  await as(context, baseURL!, "u12");
   await page.goto("/tasks");
   await page.getByLabel("Search tasks").fill(title);
   await page.getByRole("link", { name: new RegExp(title) }).click();
@@ -73,8 +74,39 @@ test("lifecycle: assign → acknowledge → submit with evidence → approve", a
   await expect(page.getByText("Approved and closed.")).toBeVisible();
 });
 
+test("work proof: optional tasks submit without a link, required tasks don't", async ({ page, context, baseURL }) => {
+  for (const mode of ["optional", "required"] as const) {
+    const title = `Proof ${mode} ${Date.now()}`;
+    await as(context, baseURL!, "u2");
+    await page.goto("/tasks/new");
+    await page.locator("#title").fill(title);
+    await page.locator("#assignee_id").selectOption("u12");
+    await page.getByRole("radio", { name: mode === "required" ? /Proof required/ : /Proof optional/ }).click();
+    await page.getByRole("button", { name: /assign and notify/i }).click();
+    await expect(page).toHaveURL(/created=NT-/);
+    await as(context, baseURL!, "u12");
+    await page.goto("/tasks");
+    await page.getByLabel("Search tasks").fill(title);
+    await page.getByRole("link", { name: new RegExp(title) }).click();
+    await page.getByRole("button", { name: "Submit for review" }).first().click();
+    await page.getByRole("button", { name: "Submit for review" }).last().click();
+    if (mode === "optional") await expect(page.getByText(/Submitted for review\./)).toBeVisible();
+    else await expect(page.getByText(/needs work proof/)).toBeVisible();
+  }
+});
+
+test("admin can disable and re-enable a login from the people list", async ({ page, context, baseURL }) => {
+  await as(context, baseURL!, "u2");
+  await page.goto("/team");
+  await page.getByRole("button", { name: "Disable Amit" }).click();
+  await expect(page.getByText(/Amit is disabled/)).toBeVisible();
+  await page.getByRole("button", { name: /Inactive/ }).click();
+  await page.getByRole("button", { name: "Enable Amit" }).click();
+  await expect(page.getByText(/Amit can sign in again/)).toBeVisible();
+});
+
 test("assignee cannot see other people's tasks, the team admin, or change deadlines", async ({ page, context, baseURL }) => {
-  await as(context, baseURL!, "u13");
+  await as(context, baseURL!, "u12");
   expect((await page.goto("/tasks/t1"))?.status()).toBe(404);
   await page.goto("/team");
   await expect(page).toHaveURL(/\/dashboard/);

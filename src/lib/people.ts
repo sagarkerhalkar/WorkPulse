@@ -43,12 +43,43 @@ export async function resolveLoginEmail(idOrEmail: string): Promise<string | nul
 export type PersonInput = Pick<Employee, "name" | "email" | "username" | "role" | "tech_admin" | "title" | "department" | "manager_id" | "city" | "whatsapp">;
 
 /** Creates the login (with the password the admin chooses) and the profile. */
-export async function createPerson(input: PersonInput, password: string): Promise<Employee> {
+/**
+ * If a DISABLED account uses the same email, username or name as a new person, rename the old
+ * account with a number ("Amit (1)", "amit-1", "amit+1@…") so the returning or new person
+ * gets a clean active account and the old record keeps its full history. Active accounts are never renamed.
+ */
+async function freeUpFromDisabled(input: PersonInput, everyone: Employee[]): Promise<string[]> {
+  const same = (a?: string | null, b?: string | null) => Boolean(a && b && a.trim().toLowerCase() === b.trim().toLowerCase());
+  const clashes = everyone.filter((e) => !e.active && (same(e.email, input.email) || same(e.username, input.username) || same(e.name, input.name)));
+  const renamed: string[] = [];
+  for (const old of clashes) {
+    const taken = (n: number) => {
+      const [local, domain] = old.email.split("@");
+      const email = `${local.replace(/\+\d+$/, "")}+${n}@${domain}`.toLowerCase();
+      const username = old.username ? `${old.username.replace(/-\d+$/, "")}-${n}` : null;
+      const clash = everyone.some((e) => e.id !== old.id && (same(e.email, email) || (username && same(e.username, username)))) || same(input.email, email) || same(input.username, username);
+      return clash ? null : { email, username, name: `${old.name.replace(/ \(\d+\)$/, "")} (${n})` };
+    };
+    let n = 1;
+    let next = taken(n);
+    while (!next && n < 99) next = taken(++n);
+    if (!next) continue;
+    await updatePerson(old.id, { name: next.name, email: next.email, username: next.username });
+    Object.assign(old, next);
+    renamed.push(next.name);
+  }
+  return renamed;
+}
+
+/** Creates the login (with the password the admin chooses) and the profile. */
+export async function createPerson(input: PersonInput, password: string): Promise<Employee & { renamedOld?: string[] }> {
   const everyone = await listAllPeople();
-  if (everyone.some((e) => e.email.toLowerCase() === input.email.toLowerCase())) throw new Error("Someone already uses this email.");
-  if (input.username && everyone.some((e) => e.username === input.username)) throw new Error("This username is already taken.");
+  const active = everyone.filter((e) => e.active);
+  if (active.some((e) => e.email.toLowerCase() === input.email.toLowerCase())) throw new Error("An active person already uses this email.");
+  if (input.username && active.some((e) => e.username === input.username)) throw new Error("This username is already taken by an active person.");
+  const renamedOld = await freeUpFromDisabled(input, everyone);
   const base = { ...input, telegram_chat_id: null, active: true, joined_at: new Date().toISOString().slice(0, 10) };
-  if (!isSupabaseConfigured) return insert("employees", base);
+  if (!isSupabaseConfigured) return { ...(await insert("employees", base)), renamedOld };
   const sb = supabaseAdmin();
   const { data: auth, error } = await sb.auth.admin.createUser({ email: input.email, password, email_confirm: true, user_metadata: { name: input.name } });
   if (error) throw new Error(error.message);
@@ -57,7 +88,7 @@ export async function createPerson(input: PersonInput, password: string): Promis
     await sb.auth.admin.deleteUser(auth.user.id); // roll back
     throw new Error(e2.message);
   }
-  return data as Employee;
+  return { ...(data as Employee), renamedOld };
 }
 
 export async function updatePerson(id: string, patch: Partial<PersonInput> & { active?: boolean }, newPassword?: string) {
@@ -68,7 +99,7 @@ export async function updatePerson(id: string, patch: Partial<PersonInput> & { a
   if (!row?.auth_user_id) return;
   const authPatch: { password?: string; email?: string; ban_duration?: string } = {};
   if (newPassword) authPatch.password = newPassword;
-  if (patch.email) authPatch.email = patch.email;
+  if (patch.email) authPatch.email = patch.email; // admin change: no confirmation mail
   if (patch.active === false) authPatch.ban_duration = "876000h"; // revokes access
   if (patch.active === true) authPatch.ban_duration = "none";
   if (Object.keys(authPatch).length) {

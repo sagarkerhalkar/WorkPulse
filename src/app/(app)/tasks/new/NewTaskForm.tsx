@@ -18,7 +18,7 @@ export default function NewTaskForm(props: { google: boolean; me: string; assign
   const [subs, setSubs] = useState<{ k: number; title: string; date: string }[]>([{ k: 1, title: "", date: "" }]);
   const [docs, setDocs] = useState([{ k: 1 }]);
   const [collab, setCollab] = useState<string[]>([]);
-  const [proof, setProof] = useState<"required" | "optional">("required");
+  const [proof, setProof] = useState<"required" | "optional">("optional");
 
   return (
     <form action={action} className="glass space-y-5 p-4 md:p-6">

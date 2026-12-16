@@ -60,13 +60,14 @@ export async function addPersonAction(_: Result, form: FormData): Promise<Result
   const err = validate(p, password, isSupabaseConfigured);
   if (err) return { error: err };
   if (p.whatsapp) p.whatsapp = p.whatsapp.replace(/\s/g, "");
+  let renamed: string[] = [];
   try {
-    await createPerson(p, password);
+    renamed = (await createPerson(p, password)).renamedOld ?? [];
   } catch (e) {
     return { error: (e as Error).message };
   }
   revalidatePath("/team");
-  redirect("/team?added=1");
+  redirect(`/team?added=1${renamed.length ? `&renamed=${encodeURIComponent(renamed.join(", "))}` : ""}`);
 }
 
 export async function editPersonAction(_: Result, form: FormData): Promise<Result> {
@@ -140,3 +141,25 @@ async function deptRun(fn: (me: Employee) => Promise<unknown>, ok: string): Prom
 export const createDepartmentAction = async (name: string, head: string) => deptRun((me) => createDepartment(me, name, head || null), "Department created.");
 export const updateDepartmentAction = async (id: string, name: string, head: string) => deptRun((me) => updateDepartment(me, id, name, head || null), "Department saved.");
 export const deleteDepartmentAction = async (id: string) => deptRun((me) => deleteDepartment(me, id), "Department deleted.");
+
+/** Quick disable/enable from the people list. Disabling revokes sign-in; all history stays. */
+export async function setActiveAction(id: string, active: boolean): Promise<Result> {
+  const me = await requireAdmin();
+  if (me.id === id) return { error: "You can't disable your own account." };
+  const everyone = await listAllPeople();
+  const target = everyone.find((p) => p.id === id);
+  if (!target) return { error: "Person not found." };
+  if (target.role === "super_admin" && !isSuper(me)) return { error: "Only a Super Admin can disable a Super Admin." };
+  if (!active && target.role === "super_admin" && everyone.filter((p) => p.role === "super_admin" && p.active).length === 1) return { error: "This is the only Super Admin." };
+  if (active) {
+    const clash = everyone.find((p) => p.active && p.id !== id && (p.email.toLowerCase() === target.email.toLowerCase() || (p.username && p.username === target.username)));
+    if (clash) return { error: `${clash.name} already uses this email or username. Edit this account first.` };
+  }
+  try {
+    await updatePerson(id, { active });
+  } catch (e) {
+    return { error: (e as Error).message };
+  }
+  revalidatePath("/team");
+  return { ok: active ? `${target.name} can sign in again.` : `${target.name} is disabled. Their history is kept.` };
+}

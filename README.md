@@ -121,4 +121,4 @@ tests/e2e/       Playwright tests (all browsers and devices)
 worker.ts        Cloudflare entry point + cron triggers
 ```
 
-> **Privacy:** this repository is public, so the demo data uses made-up names. Never commit `.env.local` or real staff data. Make the repository private before adding anything sensitive.
+> **Privacy:** the demo data uses the team names and designations from the Command Centre proposal; the task figures are illustrative. The GitHub repository is currently **public**, so make it private (Settings → General → Danger Zone → Change visibility) and never commit `.env.local` or any keys.

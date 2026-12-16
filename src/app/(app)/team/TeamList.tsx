@@ -1,8 +1,10 @@
 "use client";
 
-import { Pencil, Search } from "lucide-react";
+import { Pencil, Power, Search, Trash2 } from "lucide-react";
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
+import { useMemo, useState, useTransition } from "react";
+import { deletePersonAction, setActiveAction } from "./actions";
 import { Avatar, Empty, Pager } from "@/components/ui";
 
 type Row = { id: string; name: string; title: string; department: string; role: string; active: boolean; username: string | null; manager: string | null; open: number; overdue: number; onTime: number; completion: number; wa: boolean; tg: boolean };
@@ -13,6 +15,11 @@ export default function TeamList({ rows, canEdit }: { rows: Row[]; canEdit: bool
   const [dept, setDept] = useState("");
   const [inactive, setInactive] = useState(false);
   const [page, setPage] = useState(1);
+  const [arm, setArm] = useState<string | null>(null);
+  const [msg, setMsg] = useState<{ error?: string; ok?: string } | null>(null);
+  const [busy, start] = useTransition();
+  const router = useRouter();
+  const act = (fn: () => Promise<{ error?: string; ok?: string } | null>) => start(async () => { const r = await fn(); setMsg(r); setArm(null); router.refresh(); });
   const depts = useMemo(() => [...new Set(rows.map((r) => r.department))].sort(), [rows]);
   const list = rows.filter((r) => r.active !== inactive && (!dept || r.department === dept) && (!q || `${r.name} ${r.title} ${r.username ?? ""}`.toLowerCase().includes(q.toLowerCase())));
   const pages = Math.max(1, Math.ceil(list.length / PER));
@@ -26,6 +33,7 @@ export default function TeamList({ rows, canEdit }: { rows: Row[]; canEdit: bool
         <select value={dept} onChange={(e) => { setDept(e.target.value); setPage(1); }} className="input w-auto py-2" aria-label="Department"><option value="">All departments</option>{depts.map((d) => <option key={d}>{d}</option>)}</select>
         {canEdit && inactiveCount > 0 && <button onClick={() => { setInactive(!inactive); setPage(1); }} className="btn-ghost py-2">{inactive ? "Show active" : `Inactive (${inactiveCount})`}</button>}
       </div>
+      {msg && <p role={msg.error ? "alert" : "status"} className={`mb-3 rounded-xl px-3 py-2 text-sm ${msg.error ? "border border-rose-400/20 bg-rose-500/10 text-rose-200" : "border border-emerald-400/20 bg-emerald-500/10 text-emerald-200"}`}>{msg.error ?? msg.ok}</p>}
       {shown.length ? (
         <ul className="divide-y divide-white/5">
           {shown.map((r) => (
@@ -42,7 +50,17 @@ export default function TeamList({ rows, canEdit }: { rows: Row[]; canEdit: bool
                 <div><p className={`font-display text-base font-semibold ${r.overdue ? "text-rose-300" : ""}`}>{r.overdue}</p><p className="text-white/40">overdue</p></div>
                 <div><p className="font-display text-base font-semibold">{r.onTime}%</p><p className="text-white/40">on time</p></div>
                 <div className="hidden sm:block"><p className="text-[11px]"><span className={r.wa ? "text-emerald-300" : "text-white/25"}>WA</span> · <span className={r.tg ? "text-sky-300" : "text-white/25"}>TG</span></p><p className="text-white/40">alerts</p></div>
-                {canEdit && <Link href={`/team/${r.id}`} aria-label={`Edit ${r.name}`} className="grid h-9 w-9 place-items-center rounded-lg text-white/45 hover:bg-white/10 hover:text-white"><Pencil size={15} /></Link>}
+                {canEdit && (
+                  <div className="flex items-center gap-1">
+                    <Link href={`/team/${r.id}`} aria-label={`Edit ${r.name}`} title="Edit" className="grid h-9 w-9 place-items-center rounded-lg text-white/45 hover:bg-white/10 hover:text-white"><Pencil size={15} /></Link>
+                    <button disabled={busy} onClick={() => act(() => setActiveAction(r.id, !r.active))} aria-label={r.active ? `Disable ${r.name}` : `Enable ${r.name}`} title={r.active ? "Disable login (keeps history)" : "Enable login"} className={`grid h-9 w-9 place-items-center rounded-lg hover:bg-white/10 ${r.active ? "text-amber-200/70 hover:text-amber-200" : "text-emerald-300/80 hover:text-emerald-300"}`}><Power size={15} /></button>
+                    {arm === r.id ? (
+                      <button disabled={busy} onClick={() => act(() => deletePersonAction(r.id))} className="rounded-lg bg-rose-600 px-2.5 py-1.5 text-xs font-medium text-white hover:bg-rose-500">Confirm delete</button>
+                    ) : (
+                      <button onClick={() => setArm(r.id)} aria-label={`Delete ${r.name}`} title="Delete permanently (only if no history)" className="grid h-9 w-9 place-items-center rounded-lg text-white/35 hover:bg-white/10 hover:text-rose-300"><Trash2 size={15} /></button>
+                    )}
+                  </div>
+                )}
               </div>
             </li>
           ))}

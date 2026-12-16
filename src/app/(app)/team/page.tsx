@@ -13,7 +13,7 @@ import TeamList from "./TeamList";
 
 export const metadata = { title: "Team" };
 
-export default async function TeamPage({ searchParams }: { searchParams: Promise<{ added?: string; deleted?: string }> }) {
+export default async function TeamPage({ searchParams }: { searchParams: Promise<{ added?: string; deleted?: string; renamed?: string }> }) {
   const sp = await searchParams;
   const me = (await getCurrentUser())!;
   const manage = canManagePeople(me);
@@ -32,7 +32,7 @@ export default async function TeamPage({ searchParams }: { searchParams: Promise
   return (
     <div className="mx-auto max-w-6xl">
       <PageHeader title="Team" subtitle={`${rows.filter((r) => r.active).length} active people · last 90 days`} action={manage && <Link href="/team/new" className="btn-primary"><UserPlus size={16} /> Add person</Link>} />
-      {(sp.added || sp.deleted) && <div className="mb-4 flex items-center gap-2 rounded-xl border border-emerald-400/20 bg-emerald-500/10 px-4 py-2.5 text-sm text-emerald-200"><CheckCircle2 size={16} /> {sp.added ? "Person added. Share their username (or email) and password with them privately." : "Person deleted."}</div>}
+      {(sp.added || sp.deleted) && <div className="mb-4 flex items-center gap-2 rounded-xl border border-emerald-400/20 bg-emerald-500/10 px-4 py-2.5 text-sm text-emerald-200"><CheckCircle2 size={16} /> <span>{sp.added ? "Person added. Share their username (or email) and password with them privately." : "Person deleted."}{sp.renamed && <span className="block text-xs text-emerald-200/80">A disabled account with the same details was renamed to keep both apart: {sp.renamed}. Its history is unchanged.</span>}</span></div>}
       <Tabs
         tabs={[
           { key: "people", label: "People", count: rows.filter((r) => r.active).length, content: <TeamList rows={rows} canEdit={manage} /> },
