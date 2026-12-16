@@ -34,7 +34,7 @@ jobs:
         if: ${{ env.CF_TOKEN != '' }}
       - uses: actions/setup-node@v4
         if: ${{ env.CF_TOKEN != '' }}
-        with: { node-version: 20, cache: npm }
+        with: { node-version: 22, cache: npm }
       - if: ${{ env.CF_TOKEN != '' }}
         run: npm ci
       - name: Build for Cloudflare (OpenNext)
