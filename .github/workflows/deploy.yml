@@ -30,7 +30,7 @@ jobs:
       - name: Skip when Cloudflare isn't configured
         if: ${{ env.CF_TOKEN == '' }}
         run: echo "::notice::Add CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID secrets to enable automatic deploys."
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         if: ${{ env.CF_TOKEN != '' }}
       - uses: actions/setup-node@v4
         if: ${{ env.CF_TOKEN != '' }}
