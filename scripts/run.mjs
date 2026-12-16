@@ -14,13 +14,17 @@ const require = createRequire(import.meta.url);
 const mode = process.argv[2] || "dev"; // dev | start | share
 const startPort = Number(process.env.PORT) || 3000;
 
-function isFree(port) {
+/** A port counts as free only if BOTH IPv6 (::) and IPv4 (0.0.0.0) are free: Windows apps often hold just one of them. */
+function canListen(port, host) {
   return new Promise((resolve) => {
     const srv = net.createServer();
-    srv.once("error", () => resolve(false));
+    srv.once("error", (e) => resolve(e.code === "EAFNOSUPPORT" || e.code === "EADDRNOTAVAIL")); // no IPv6 on this PC: ignore
     srv.once("listening", () => srv.close(() => resolve(true)));
-    srv.listen(port, "0.0.0.0");
+    srv.listen({ port, host, exclusive: true });
   });
+}
+async function isFree(port) {
+  return (await canListen(port, "::")) && (await canListen(port, "0.0.0.0")) && (await canListen(port, "127.0.0.1"));
 }
 
 async function freePort(from) {
