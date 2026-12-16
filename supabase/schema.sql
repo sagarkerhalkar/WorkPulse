@@ -49,8 +49,18 @@ create table if not exists meetings (
   decisions    text not null default '',
   minutes      text not null default '',
   minutes_link text,
-  created_at   timestamptz not null default now()
+  created_at   timestamptz not null default now(),
+  ends_at         timestamptz,
+  location        text,
+  google_event_id text,   -- Google Calendar event (invites sent from there)
+  google_link     text,
+  meet_link       text    -- Google Meet link
 );
+alter table meetings add column if not exists ends_at timestamptz;
+alter table meetings add column if not exists location text;
+alter table meetings add column if not exists google_event_id text;
+alter table meetings add column if not exists google_link text;
+alter table meetings add column if not exists meet_link text;
 
 -- ------------------------------------------------------------ tasks
 create table if not exists tasks (
@@ -82,9 +92,11 @@ create table if not exists tasks (
   documents          jsonb not null default '[]',           -- [{label,url}]
   deliverables       jsonb not null default '[]',           -- [{label,url,by,at}]
   dependencies       uuid[] not null default '{}',
-  proof_required     boolean not null default true     -- chosen when assigning
+  proof_required     boolean not null default true,    -- chosen when assigning
+  calendar_event_id  text                              -- Google Calendar deadline event
 );
 alter table tasks add column if not exists proof_required boolean not null default true;
+alter table tasks add column if not exists calendar_event_id text;
 create index if not exists tasks_assignee_idx on tasks(assignee_id, status);
 create index if not exists tasks_deadline_idx on tasks(deadline) where status not in ('approved', 'cancelled');
 create index if not exists tasks_meeting_idx on tasks(meeting_id);

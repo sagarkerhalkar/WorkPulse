@@ -1,5 +1,6 @@
 import "server-only";
 import { fmtDate, fmtDateTime } from "./format";
+import { createCalendarEvent, deleteCalendarEvent, googleConfigured, updateCalendarEvent } from "./google";
 import { appUrl, emailLayout, emailTable, escapeHtml, notify } from "./notify";
 import { canApprove, canCancel, canChangeDeadline, canComment, isOwner, isSuper } from "./permissions";
 import { listPeople, reportsOf } from "./people";
@@ -95,6 +96,25 @@ export interface NewTask {
   documents: LinkRef[];
   dependencies: string[];
   proof_required: boolean;
+  google_calendar?: boolean; // add the deadline to the owner's Google Calendar (needs Google setup)
+}
+
+const deadlineEvent = (t: Task, people: Employee[]) => ({
+  summary: `Deadline: ${t.title} (${t.code})`,
+  description: `${t.description}\n\nOpen in Command Centre: ${link(t)}`,
+  start: new Date(+new Date(t.deadline) - 30 * 60_000).toISOString(),
+  end: t.deadline,
+  attendees: people.filter((p) => p.id === t.assignee_id || t.collaborators.includes(p.id)).map((p) => p.email),
+});
+
+/** Calendar sync must never block the workflow: failures are logged, not thrown. */
+async function calendarSafely(t: Task, actor: Employee, fn: () => Promise<void>) {
+  if (!googleConfigured) return;
+  try {
+    await fn();
+  } catch (e) {
+    await insert("activity", { task_id: t.id, actor_id: actor.id, action: "calendar_error", detail: String(e).slice(0, 300), at: now() });
+  }
 }
 
 export async function createTask(me: Employee, input: NewTask): Promise<Task> {
@@ -134,11 +154,17 @@ export async function createTask(me: Employee, input: NewTask): Promise<Task> {
     deliverables: [],
     dependencies: input.dependencies,
     proof_required: input.proof_required,
+    calendar_event_id: null,
   });
   for (const [i, s] of input.subtasks.entries()) {
     await insert("subtasks", { task_id: task.id, title: s.title, deadline: s.deadline, done: false, completed_at: null, position: i });
   }
   await log(task, me, "assigned", `Assigned to ${assignee.name}`);
+  if (input.google_calendar !== false)
+    await calendarSafely(task, me, async () => {
+      const ev = await createCalendarEvent(deadlineEvent(task, people));
+      await update("tasks", task.id, { calendar_event_id: ev.id });
+    });
 
   const subs = input.subtasks.length;
   await notify(
@@ -291,6 +317,7 @@ export async function cancelTask(me: Employee, taskId: string, reason: string) {
   if (!reason.trim()) throw new Denied("Give a reason for cancelling.");
   await update("tasks", taskId, { status: "cancelled", cancelled_at: now() });
   await log(t, me, "cancelled", reason);
+  if (t.calendar_event_id) await calendarSafely(t, me, () => deleteCalendarEvent(t.calendar_event_id!));
 }
 
 /** Deadline changes keep the original deadline and count every extension (proposal §10). */
@@ -300,6 +327,7 @@ export async function changeDeadline(me: Employee, taskId: string, newDeadline: 
   if (!reason.trim()) throw new Denied("Give a reason for the change.");
   await update("tasks", taskId, { deadline: newDeadline, extension_count: t.extension_count + 1 });
   await log(t, me, "deadline_changed", `${fmtDateTime(t.deadline)} → ${fmtDateTime(newDeadline)}: ${reason}`);
+  if (t.calendar_event_id) await calendarSafely(t, me, () => updateCalendarEvent(t.calendar_event_id!, { start: new Date(+new Date(newDeadline) - 30 * 60_000).toISOString(), end: newDeadline }));
   const people = await listPeople();
   const to = people.filter((p) => p.id === t.assignee_id || p.id === t.reviewer_id || t.collaborators.includes(p.id));
   for (const p of to)
@@ -378,13 +406,59 @@ export async function editTask(me: Employee, taskId: string, e: TaskEdit) {
     }, ["whatsapp", "email"]);
   }
   if (changes.length) await log(t, me, "edited", changes.join(", "));
+  if (t.calendar_event_id && (newOwner || changes.some((c) => c === "title" || c === "collaborators"))) {
+    const fresh = (await one("tasks", taskId))!;
+    await calendarSafely(fresh, me, () => updateCalendarEvent(t.calendar_event_id!, { summary: deadlineEvent(fresh, people).summary, attendees: deadlineEvent(fresh, people).attendees }));
+  }
 }
 
 /* ------------------------------------------------------------- meetings (proposal §07) */
 
-export async function createMeeting(me: Employee, m: { title: string; held_at: string; chair_id: string; attendees: string[]; agenda: string; decisions: string; minutes: string; minutes_link: string | null }) {
+export interface NewMeeting {
+  title: string;
+  held_at: string;
+  ends_at: string | null;
+  location: string | null;
+  chair_id: string;
+  attendees: string[];
+  agenda: string;
+  decisions: string;
+  minutes: string;
+  minutes_link: string | null;
+  google: boolean; // send Google Calendar invites
+  meet: boolean; // add a Google Meet link
+}
+
+/** Records a past meeting or schedules a future one. Scheduling can send Google Calendar invites + Meet link. */
+export async function createMeeting(me: Employee, m: NewMeeting) {
   if (me.role === "member") throw new Denied("You can't create meeting records.");
-  return insert("meetings", { ...m, minutes_by: me.id, created_at: now() });
+  const { google, meet, ...rest } = m;
+  const meeting = await insert("meetings", { ...rest, minutes_by: me.id, created_at: now(), google_event_id: null, google_link: null, meet_link: null });
+  let calendarError: string | null = null;
+  if (google && googleConfigured) {
+    try {
+      const people = await listPeople();
+      const ev = await createCalendarEvent({
+        summary: m.title,
+        description: `${m.agenda ? `Agenda:\n${m.agenda}\n\n` : ""}Meeting record: ${appUrl()}/meetings/${meeting.id}`,
+        start: m.held_at,
+        end: m.ends_at ?? new Date(+new Date(m.held_at) + 3_600_000).toISOString(),
+        location: m.location,
+        attendees: people.filter((p) => m.attendees.includes(p.id) || p.id === m.chair_id).map((p) => p.email),
+        meet,
+      });
+      await update("meetings", meeting.id, { google_event_id: ev.id, google_link: ev.link, meet_link: ev.meet });
+    } catch (e) {
+      calendarError = String((e as Error).message).slice(0, 200);
+    }
+  }
+  return { meeting, calendarError };
+}
+
+/** Saves minutes/decisions after the meeting took place. */
+export async function updateMinutes(me: Employee, id: string, m: { decisions: string; minutes: string; minutes_link: string | null }) {
+  if (me.role === "member") throw new Denied("You can't edit meeting records.");
+  await update("meetings", id, m);
 }
 
 export async function meetingBundle(id: string) {

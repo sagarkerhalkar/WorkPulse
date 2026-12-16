@@ -1,8 +1,9 @@
-import { ArrowLeft, ExternalLink, FileText, GitBranch, Link2, NotebookPen, Paperclip, Users } from "lucide-react";
+import { ArrowLeft, CalendarPlus, ExternalLink, FileText, GitBranch, Link2, NotebookPen, Paperclip, Users } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Avatar, Empty, PriorityTag, Progress, StatusBadge, Tabs } from "@/components/ui";
 import { fmtDate, fmtDateTime, fmtFull, relDeadline } from "@/lib/format";
+import { googleAddLink } from "@/lib/google";
 import { canApprove, canCancel, canChangeDeadline, isSuper } from "@/lib/permissions";
 import { getCurrentUser, listAllPeople } from "@/lib/people";
 import { assignablePeople, canView, taskBundle } from "@/lib/tasks";
@@ -65,6 +66,11 @@ export default async function TaskPage({ params }: { params: Promise<{ id: strin
             <div><dt className="text-[11px] uppercase tracking-wider text-white/40">Reviewer</dt><dd className="mt-0.5 font-medium">{P(t.reviewer_id)?.name}</dd>{t.first_submitted_at && <dd className="text-[11px] text-white/40">Submitted {fmtDateTime(t.first_submitted_at)}</dd>}</div>
           </dl>
           <div className="mt-4 flex items-center gap-3"><Progress value={pct} tone={overdue ? "bad" : t.status === "approved" ? "good" : "brand"} className="flex-1" /><span className="shrink-0 text-xs tabular-nums text-white/55">{subtasks.filter((s) => s.done).length}/{subtasks.length} · {pct}%</span></div>
+          {t.status !== "approved" && t.status !== "cancelled" && (
+            <a href={googleAddLink({ title: `Deadline: ${t.title} (${t.code})`, start: new Date(+new Date(t.deadline) - 30 * 60_000).toISOString(), end: t.deadline, details: t.description })} target="_blank" rel="noreferrer" className="mt-3 inline-flex items-center gap-1.5 text-xs text-sky-200 hover:text-white">
+              <CalendarPlus size={14} /> {t.calendar_event_id ? "In Google Calendar · add again" : "Add deadline to Google Calendar"}
+            </a>
+          )}
           {t.delay_reason && <p className="mt-3 rounded-lg border border-rose-400/20 bg-rose-500/10 px-3 py-2 text-xs text-rose-200">Delay explanation: {t.delay_reason}</p>}
         </div>
       </section>

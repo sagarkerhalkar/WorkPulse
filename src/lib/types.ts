@@ -70,6 +70,7 @@ export interface Task {
   documents: LinkRef[];
   deliverables: Deliverable[];
   dependencies: string[]; // task ids
+  calendar_event_id: string | null; // Google Calendar deadline event, if created
   proof_required: boolean; // chosen at assignment: must a work-proof link be attached to submit?
 }
 
@@ -124,6 +125,11 @@ export interface Meeting {
   minutes: string;
   minutes_link: string | null;
   created_at: string;
+  ends_at: string | null;
+  location: string | null;
+  google_event_id: string | null; // set when the meeting was sent to Google Calendar
+  google_link: string | null;
+  meet_link: string | null;
 }
 
 export interface NotificationLog {

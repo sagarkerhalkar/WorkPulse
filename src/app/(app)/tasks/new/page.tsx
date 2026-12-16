@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import { googleConfigured } from "@/lib/google";
 import { PageHeader } from "@/components/ui";
 import { canAssign, isSuper } from "@/lib/permissions";
 import { getCurrentUser, listPeople } from "@/lib/people";
@@ -19,6 +20,7 @@ export default async function NewTaskPage({ searchParams }: { searchParams: Prom
     <div className="mx-auto max-w-4xl">
       <PageHeader title="Assign task" subtitle="One accountable owner, a deadline, and clear milestones. The assignee is notified on WhatsApp, email and their dashboard." />
       <NewTaskForm
+        google={googleConfigured}
         me={me.id}
         assignees={assignable.filter((p) => p.id !== me.id || !isSuper(me)).map((p) => ({ id: p.id, name: p.name, sub: `${p.title} · ${ROLE_LABEL[p.role]}` }))}
         everyone={everyone.map((p) => ({ id: p.id, name: p.name, sub: p.department }))}

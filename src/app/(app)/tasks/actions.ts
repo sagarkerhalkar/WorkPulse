@@ -69,6 +69,7 @@ export async function createTaskAction(_: Result, form: FormData): Promise<Resul
       documents,
       dependencies: form.getAll("dependencies").map(String).filter(Boolean),
       proof_required: str(form, "proof") !== "optional",
+      google_calendar: form.get("google_calendar") === "on",
     });
   } catch (e) {
     if (e instanceof T.Denied) return { error: e.message };

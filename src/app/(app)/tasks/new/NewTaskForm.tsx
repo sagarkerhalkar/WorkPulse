@@ -12,7 +12,7 @@ function inDays(d: number, h = 18) {
   return `${p}T${String(h).padStart(2, "0")}:00`;
 }
 
-export default function NewTaskForm(props: { me: string; assignees: Opt[]; everyone: Opt[]; reviewers: Opt[]; meetings: Opt[]; openTasks: Opt[]; meetingId: string; assigneeId: string }) {
+export default function NewTaskForm(props: { google: boolean; me: string; assignees: Opt[]; everyone: Opt[]; reviewers: Opt[]; meetings: Opt[]; openTasks: Opt[]; meetingId: string; assigneeId: string }) {
   const [state, action, pending] = useActionState(createTaskAction, null);
   const [assignee, setAssignee] = useState(props.assigneeId);
   const [subs, setSubs] = useState<{ k: number; title: string; date: string }[]>([{ k: 1, title: "", date: "" }]);
@@ -131,6 +131,9 @@ export default function NewTaskForm(props: { me: string; assignees: Opt[]; every
         </div>
       </details>
 
+      {props.google && (
+        <label className="flex items-center gap-2 text-sm text-white/75"><input type="checkbox" name="google_calendar" defaultChecked className="accent-brand-500" /> Add the deadline to the assignee&apos;s Google Calendar (invite with reminder)</label>
+      )}
       {state?.error && <p role="alert" className="rounded-xl border border-rose-400/20 bg-rose-500/10 px-4 py-3 text-sm text-rose-200">{state.error}</p>}
       <div className="flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-end">
         <p className="text-xs text-white/40 sm:mr-auto">Assigned date and task ID are recorded automatically.</p>
