@@ -1,0 +1,63 @@
+# CI: every push and pull request
+#   1) type-check + production build
+#   2) end-to-end tests on Chrome, Firefox, Safari (WebKit), iPad, Android phone and iPhone
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NEXT_TELEMETRY_DISABLED: "1"
+
+jobs:
+  build:
+    name: Type-check & build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20, cache: npm }
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run build
+      - uses: actions/upload-artifact@v4
+        with: { name: next-build, path: .next, include-hidden-files: true, retention-days: 1 }
+
+  e2e:
+    name: E2E · ${{ matrix.project }}
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        project: [chromium, firefox, webkit, tablet, mobile-chrome, mobile-safari]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20, cache: npm }
+      - run: npm ci
+      - uses: actions/download-artifact@v4
+        with: { name: next-build, path: .next }
+      - name: Install browser
+        run: |
+          case "${{ matrix.project }}" in
+            firefox) npx playwright install --with-deps firefox ;;
+            webkit|tablet|mobile-safari) npx playwright install --with-deps webkit ;;
+            *) npx playwright install --with-deps chromium ;;
+          esac
+      - run: npx playwright test --project=${{ matrix.project }}
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: report-${{ matrix.project }}
+          path: playwright-report
+          retention-days: 7

@@ -3,7 +3,9 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { isSupabaseConfigured } from "@/lib/config";
-import { createPerson, deletePerson, getCurrentUser, listAllPeople, updatePerson, type PersonInput } from "@/lib/repo";
+import { canManagePeople, isSuper } from "@/lib/permissions";
+import { createPerson, deletePerson, getCurrentUser, listAllPeople, updatePerson, type PersonInput } from "@/lib/people";
+import type { Employee } from "@/lib/types";
 import { supabaseServer } from "@/lib/supabase";
 
 type Result = { error?: string; ok?: string } | null;
@@ -14,7 +16,8 @@ function readPerson(form: FormData): PersonInput {
     name: s("name"),
     email: s("email").toLowerCase(),
     username: s("username").toLowerCase() || null,
-    role: (s("role") || "employee") as PersonInput["role"],
+    role: (s("role") || "member") as PersonInput["role"],
+    tech_admin: form.get("tech_admin") === "on",
     title: s("title"),
     department: s("department") || "General",
     manager_id: s("manager_id") || null,
@@ -35,13 +38,23 @@ function validate(p: PersonInput, password: string, requirePassword: boolean): s
 async function requireAdmin() {
   const me = await getCurrentUser();
   if (!me) redirect("/login");
-  if (me.role !== "admin") throw new Error("Only admins can manage people.");
+  if (!canManagePeople(me)) throw new Error("Only the CEO's Office or the IT admin can manage people.");
   return me;
 }
 
+/** Only a Super Admin can create, edit or grant Super Admin access (stops privilege escalation). */
+function guardSuper(me: Employee, target: { role: string; tech_admin?: boolean } | null, p: PersonInput): string | null {
+  if (isSuper(me)) return null;
+  if (p.role === "super_admin" || target?.role === "super_admin") return "Only a Super Admin can grant or change Super Admin access.";
+  if (p.tech_admin && !target?.tech_admin) return "Only a Super Admin can grant technical admin rights.";
+  return null;
+}
+
 export async function addPersonAction(_: Result, form: FormData): Promise<Result> {
-  await requireAdmin();
+  const me = await requireAdmin();
   const p = readPerson(form);
+  const g = guardSuper(me, null, p);
+  if (g) return { error: g };
   const password = String(form.get("password") ?? "");
   const err = validate(p, password, isSupabaseConfigured);
   if (err) return { error: err };
@@ -56,16 +69,20 @@ export async function addPersonAction(_: Result, form: FormData): Promise<Result
 }
 
 export async function editPersonAction(_: Result, form: FormData): Promise<Result> {
-  await requireAdmin();
+  const admin = await requireAdmin();
   const id = String(form.get("id"));
   const p = readPerson(form);
+  const target = (await listAllPeople()).find((x) => x.id === id) ?? null;
+  if (!isSuper(admin) && target?.tech_admin && !p.tech_admin && target.id !== admin.id) return { error: "Only a Super Admin can remove technical admin rights." };
+  const g = guardSuper(admin, target, p);
+  if (g) return { error: g };
   const password = String(form.get("password") ?? "");
   const err = validate(p, password, false);
   if (err) return { error: err };
   if (p.manager_id === id) return { error: "A person can't report to themselves." };
   const active = form.get("active") === "on";
   const me = await getCurrentUser();
-  if (me?.id === id && (!active || p.role !== "admin")) return { error: "You can't remove your own admin access. Ask another admin to do it." };
+  if (me?.id === id && (!active || (isSuper(me) && p.role !== "super_admin") || (me.tech_admin && !p.tech_admin))) return { error: "You can't remove your own access. Ask another admin to do it." };
   if (p.whatsapp) p.whatsapp = p.whatsapp.replace(/\s/g, "");
   try {
     await updatePerson(id, { ...p, active }, password || undefined);
@@ -91,8 +108,11 @@ export async function changeMyPasswordAction(_: Result, form: FormData): Promise
 export async function deletePersonAction(id: string): Promise<Result> {
   const me = await requireAdmin();
   if (me.id === id) return { error: "You can't delete your own account." };
-  const admins = (await listAllPeople()).filter((p) => p.role === "admin" && p.active);
-  if (admins.length === 1 && admins[0].id === id) return { error: "This is the only admin. Make someone else an admin first." };
+  const everyone = await listAllPeople();
+  const target = everyone.find((p) => p.id === id);
+  if (target?.role === "super_admin" && !isSuper(me)) return { error: "Only a Super Admin can delete a Super Admin." };
+  const admins = everyone.filter((p) => p.role === "super_admin" && p.active);
+  if (admins.length === 1 && admins[0].id === id) return { error: "This is the only Super Admin. Make someone else a Super Admin first." };
   try {
     await deletePerson(id);
   } catch (e) {

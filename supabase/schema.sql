@@ -1,123 +1,155 @@
--- WorkPulse database schema (Supabase / Postgres)
--- Run in Supabase: SQL Editor -> New query -> paste -> Run.
+-- Next Toppers Command Centre — database schema (Supabase / Postgres)
+-- Run once in Supabase: SQL Editor -> New query -> paste -> Run. Safe to re-run.
 
 create extension if not exists "pgcrypto";
 
--- ---------------------------------------------------------------- types
 do $$ begin
-  create type role_t as enum ('admin', 'manager', 'employee');
-  create type priority_t as enum ('low', 'medium', 'high', 'critical');
-  create type status_t as enum ('not_started', 'in_progress', 'completed', 'rework');
-  create type proof_t as enum ('link', 'photo', 'video');
-  create type channel_t as enum ('email', 'whatsapp', 'telegram');
+  create type role_t     as enum ('super_admin', 'core', 'head', 'lead', 'member');
+  create type priority_t as enum ('critical', 'high', 'medium', 'low');
+  create type status_t   as enum ('assigned', 'acknowledged', 'in_progress', 'blocked', 'on_hold', 'submitted', 'changes_requested', 'approved', 'cancelled');
+  create type channel_t  as enum ('app', 'email', 'whatsapp', 'telegram');
 exception when duplicate_object then null; end $$;
 
--- ---------------------------------------------------------------- employees
+-- ------------------------------------------------------------ people
 create table if not exists employees (
   id               uuid primary key default gen_random_uuid(),
   auth_user_id     uuid unique references auth.users(id) on delete set null,
   name             text not null,
   email            text not null unique,
-  username         text unique,         -- optional short login ID, e.g. "ananya"
-  role             role_t not null default 'employee',
+  username         text unique,
+  role             role_t not null default 'member',
+  tech_admin       boolean not null default false,  -- platform maintenance, no business approvals
   title            text not null default '',
   department       text not null default 'General',
   manager_id       uuid references employees(id) on delete set null,
-  whatsapp         text,            -- E.164, e.g. +919876543210
-  telegram_chat_id text,            -- filled automatically by the Telegram bot
+  whatsapp         text,                             -- E.164: +919876543210 (with opt-in)
+  telegram_chat_id text,
   city             text not null default '',
-  active           boolean not null default true,
-  joined_at        date not null default current_date,
-  created_at       timestamptz not null default now()
+  active           boolean not null default true,    -- untick = access revoked, history kept
+  joined_at        date not null default current_date
 );
 
--- ---------------------------------------------------------------- tasks
+-- ------------------------------------------------------------ meetings (Minutes of Meeting)
+create table if not exists meetings (
+  id           uuid primary key default gen_random_uuid(),
+  title        text not null,
+  held_at      timestamptz not null,
+  chair_id     uuid not null references employees(id),
+  minutes_by   uuid not null references employees(id),
+  attendees    uuid[] not null default '{}',
+  agenda       text not null default '',
+  decisions    text not null default '',
+  minutes      text not null default '',
+  minutes_link text,
+  created_at   timestamptz not null default now()
+);
+
+-- ------------------------------------------------------------ tasks
 create table if not exists tasks (
-  id             uuid primary key default gen_random_uuid(),
-  title          text not null,
-  description    text not null default '',
-  priority       priority_t not null default 'medium',
-  status         status_t not null default 'not_started',
-  assigned_by    uuid not null references employees(id),
-  assigned_to    uuid not null references employees(id),
-  department     text not null default 'General',
-  deadline       timestamptz not null,
-  created_at     timestamptz not null default now(),
-  started_at     timestamptz,
-  completed_at   timestamptz,
-  rating         smallint check (rating between 1 and 5),
-  review_comment text
+  id                 uuid primary key default gen_random_uuid(),
+  code               text not null unique,                 -- NT-2026-001
+  title              text not null,
+  description        text not null default '',
+  assigned_by        uuid not null references employees(id),
+  assignee_id        uuid not null references employees(id), -- one accountable owner
+  collaborators      uuid[] not null default '{}',
+  reviewer_id        uuid not null references employees(id),
+  department         text not null,
+  meeting_id         uuid references meetings(id) on delete set null,
+  priority           priority_t not null default 'medium',
+  status             status_t not null default 'assigned',
+  created_at         timestamptz not null default now(),
+  start_date         timestamptz,
+  deadline           timestamptz not null,
+  original_deadline  timestamptz not null,                 -- never changes
+  extension_count    int not null default 0,
+  acknowledged_at    timestamptz,
+  started_at         timestamptz,
+  submitted_at       timestamptz,
+  first_submitted_at timestamptz,
+  approved_at        timestamptz,
+  cancelled_at       timestamptz,
+  delay_reason       text,
+  last_activity_at   timestamptz not null default now(),
+  documents          jsonb not null default '[]',           -- [{label,url}]
+  deliverables       jsonb not null default '[]',           -- [{label,url,by,at}]
+  dependencies       uuid[] not null default '{}'
 );
-create index if not exists tasks_assigned_to_idx on tasks(assigned_to, status);
-create index if not exists tasks_deadline_idx on tasks(deadline) where status <> 'completed';
-create index if not exists tasks_created_idx on tasks(created_at desc);
+create index if not exists tasks_assignee_idx on tasks(assignee_id, status);
+create index if not exists tasks_deadline_idx on tasks(deadline) where status not in ('approved', 'cancelled');
+create index if not exists tasks_meeting_idx on tasks(meeting_id);
 
--- If you created the tables with an older version of this file, this adds the new column safely
-alter table employees add column if not exists username text unique;
-
--- Timeline: every status change = when / from / who
-create table if not exists task_updates (
-  id          uuid primary key default gen_random_uuid(),
-  task_id     uuid not null references tasks(id) on delete cascade,
-  from_status status_t,
-  to_status   status_t not null,
-  by          uuid not null references employees(id),
-  note        text,
-  at          timestamptz not null default now()
+create table if not exists subtasks (
+  id           uuid primary key default gen_random_uuid(),
+  task_id      uuid not null references tasks(id) on delete cascade,
+  title        text not null,
+  deadline     timestamptz,
+  done         boolean not null default false,
+  completed_at timestamptz,
+  position     int not null default 0
 );
-create index if not exists task_updates_task_idx on task_updates(task_id, at);
+create index if not exists subtasks_task_idx on subtasks(task_id);
 
--- Proof of work: link / photo / video
-create table if not exists task_proofs (
-  id      uuid primary key default gen_random_uuid(),
-  task_id uuid not null references tasks(id) on delete cascade,
-  kind    proof_t not null,
-  url     text not null,
-  label   text,
-  by      uuid not null references employees(id),
-  at      timestamptz not null default now()
+-- Immutable activity log: inserts only (see trigger below)
+create table if not exists activity (
+  id       uuid primary key default gen_random_uuid(),
+  task_id  uuid not null references tasks(id),
+  actor_id uuid not null references employees(id),
+  action   text not null,
+  detail   text,
+  at       timestamptz not null default now()
+);
+create index if not exists activity_task_idx on activity(task_id, at);
+
+create or replace function forbid_change() returns trigger language plpgsql as $$
+begin raise exception 'The activity log is append-only'; end $$;
+drop trigger if exists activity_immutable on activity;
+create trigger activity_immutable before update or delete on activity for each row execute function forbid_change();
+
+-- Tasks are never deleted (restricted deletion): cancel instead
+drop trigger if exists tasks_no_delete on tasks;
+create trigger tasks_no_delete before delete on tasks for each row execute function forbid_change();
+
+create table if not exists extension_requests (
+  id                 uuid primary key default gen_random_uuid(),
+  task_id            uuid not null references tasks(id),
+  requested_by       uuid not null references employees(id),
+  current_deadline   timestamptz not null,
+  requested_deadline timestamptz not null,
+  reason             text not null,
+  status             text not null default 'pending' check (status in ('pending', 'approved', 'rejected')),
+  decided_by         uuid references employees(id),
+  decided_at         timestamptz,
+  created_at         timestamptz not null default now()
 );
 
--- Every message we send, for audit ("was the reminder actually sent?")
 create table if not exists notification_log (
   id          uuid primary key default gen_random_uuid(),
   employee_id uuid not null references employees(id) on delete cascade,
+  task_id     uuid references tasks(id),
   channel     channel_t not null,
   kind        text not null,
   subject     text not null,
+  body        text,
   status      text not null check (status in ('sent', 'skipped', 'failed')),
   detail      text,
+  dedupe_key  text,
+  read_at     timestamptz,
   at          timestamptz not null default now()
 );
-create index if not exists notification_log_at_idx on notification_log(at desc);
+create index if not exists notification_inbox_idx on notification_log(employee_id, channel, at desc);
+create unique index if not exists notification_dedupe_idx on notification_log(dedupe_key) where dedupe_key is not null;
 
--- ---------------------------------------------------------------- security
--- The web app talks to the database only from the server with the service-role key,
--- after checking the signed-in user and their role. RLS is enabled with read-only
--- policies so that nothing is writable directly from a browser with the anon key.
-alter table employees        enable row level security;
-alter table tasks            enable row level security;
-alter table task_updates     enable row level security;
-alter table task_proofs      enable row level security;
-alter table notification_log enable row level security;
+-- ------------------------------------------------------------ security
+-- The app reads and writes only from the server (service-role key) after checking the signed-in
+-- user's role. RLS is ON with no public policies, so nothing is reachable from a browser directly.
+alter table employees          enable row level security;
+alter table meetings           enable row level security;
+alter table tasks              enable row level security;
+alter table subtasks           enable row level security;
+alter table activity           enable row level security;
+alter table extension_requests enable row level security;
+alter table notification_log   enable row level security;
 
-create or replace function current_employee_id() returns uuid
-language sql stable security definer set search_path = public as $$
-  select id from employees where auth_user_id = auth.uid()
-$$;
-
-drop policy if exists "employees readable by signed-in staff" on employees;
-create policy "employees readable by signed-in staff" on employees for select to authenticated using (true);
-
-drop policy if exists "own or assigned tasks" on tasks;
-create policy "own or assigned tasks" on tasks for select to authenticated
-  using (assigned_to = current_employee_id() or assigned_by = current_employee_id()
-         or exists (select 1 from employees e where e.id = current_employee_id() and e.role = 'admin'));
-
--- ---------------------------------------------------------------- storage for proofs
-insert into storage.buckets (id, name, public) values ('proofs', 'proofs', true)
-on conflict (id) do nothing;
-
--- ---------------------------------------------------------------- first admin
--- Nothing to do here. Open the app: the first time, it shows a setup screen where you create
--- the admin (CEO) with your own username and password. After that, add people from Team -> Add person.
+-- First admin: just open the app. The first time, it shows a setup screen to create the
+-- Super Admin with your own username and password. Add everyone else from Team -> Add person.

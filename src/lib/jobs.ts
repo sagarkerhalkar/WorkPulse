@@ -1,148 +1,118 @@
 import "server-only";
-import { format } from "date-fns";
-import { appUrl, emailLayout, emailTable, escapeHtml, notify, type Message } from "./notify";
-import { listAllTasks, listEmployees, reportsOf } from "./repo";
-import { byEmployee, summarize } from "./stats";
-import { PRIORITY_LABEL, STATUS_LABEL, isOverdue, type Employee, type Task } from "./types";
+import { fmtDate, fmtDateTime } from "./format";
+import { appUrl, emailLayout, emailTable, escapeHtml, notify, statTiles } from "./notify";
+import { listPeople } from "./people";
+import { byDepartment, isStale, STALE_DAYS, summarize } from "./stats";
+import { all } from "./store";
+import { STATUS_LABEL, daysLate, isOpen, isOverdue, type Employee, type Task } from "./types";
 
-const fmt = (iso: string) => format(new Date(iso), "d MMM, h:mm a");
+/* =====================================================================
+   Escalation engine (proposal §05). Runs every hour; each reminder is sent
+   once per task + deadline (dedupe keys), so changing a deadline re-arms it.
+   ===================================================================== */
+
+const H = 3_600_000;
+const first = (n: string) => n.split(" ")[0];
 const link = (t: Task) => `${appUrl()}/tasks/${t.id}`;
 
-/* --------------------------------------------------------- event messages */
+export async function runEscalations(now = Date.now()) {
+  const [tasks, people] = await Promise.all([all("tasks"), listPeople()]);
+  const byId = new Map(people.map((p) => [p.id, p]));
+  const supers = people.filter((p) => p.role === "super_admin");
+  const counts: Record<string, number> = {};
+  const bump = (k: string) => (counts[k] = (counts[k] ?? 0) + 1);
 
-export function taskAssignedMessage(t: Task, by: Employee, to: Employee): Message {
-  return {
-    kind: "task_assigned",
-    subject: `New task from ${by.name}: ${t.title}`,
-    text: `Hi ${to.name.split(" ")[0]}, ${by.name} assigned you a task.\n\n• ${t.title}\n• Priority: ${PRIORITY_LABEL[t.priority]}\n• Deadline: ${fmt(t.deadline)}\n\nOpen: ${link(t)}`,
-    html: emailLayout(
-      "You have a new task",
-      `<p>Hi ${escapeHtml(to.name.split(" ")[0])},</p><p><b>${escapeHtml(by.name)}</b> assigned you a task.</p>` +
-        emailTable([[escapeHtml(t.title), PRIORITY_LABEL[t.priority], fmt(t.deadline)]], ["Task", "Priority", "Deadline"]) +
-        (t.description ? `<p style="color:#4a5072">${escapeHtml(t.description)}</p>` : ""),
-    ),
-    whatsappTemplate: { name: "task_assigned", params: [to.name.split(" ")[0], by.name, t.title, fmt(t.deadline)] },
-  };
-}
+  for (const t of tasks.filter(isOpen)) {
+    const owner = byId.get(t.assignee_id);
+    if (!owner) continue;
+    const key = (k: string) => `${k}:${t.id}:${t.deadline}`;
+    const toDeadline = +new Date(t.deadline) - now;
+    const late = daysLate(t, now);
 
-export function taskCompletedMessage(t: Task, doer: Employee): Message {
-  return {
-    kind: "task_completed",
-    subject: `Completed: ${t.title}`,
-    text: `${doer.name} marked "${t.title}" as completed. Review the proof and rate the work: ${link(t)}`,
-    whatsappTemplate: { name: "task_completed", params: [doer.name, t.title] },
-  };
-}
-
-export function reworkMessage(t: Task, reviewer: Employee, note: string): Message {
-  return {
-    kind: "rework",
-    subject: `Rework needed: ${t.title}`,
-    text: `${reviewer.name} sent "${t.title}" back for rework.${note ? `\nNote: ${note}` : ""}\n${link(t)}`,
-    whatsappTemplate: { name: "task_rework", params: [reviewer.name, t.title] },
-  };
-}
-
-/* ------------------------------------------------------------ scheduled jobs */
-
-/** Morning: every employee gets their own pending list. */
-export async function runDailyEmployeeSummary() {
-  const [tasks, people] = await Promise.all([listAllTasks(), listEmployees()]);
-  let sent = 0;
-  for (const p of people) {
-    const mine = tasks.filter((t) => t.assigned_to === p.id && t.status !== "completed").sort((a, b) => a.deadline.localeCompare(b.deadline));
-    if (!mine.length) continue;
-    const overdue = mine.filter((t) => isOverdue(t));
-    const lines = mine.slice(0, 10).map((t) => `• ${t.title} (${STATUS_LABEL[t.status]}, due ${fmt(t.deadline)})${isOverdue(t) ? " OVERDUE" : ""}`);
-    await notify(p, {
-      kind: "daily_summary",
-      subject: `Your work today: ${mine.length} pending${overdue.length ? `, ${overdue.length} overdue` : ""}`,
-      text: `Good morning ${p.name.split(" ")[0]}!\n\n${lines.join("\n")}\n\n${appUrl()}/tasks`,
-      html: emailLayout(
-        `Good morning, ${p.name.split(" ")[0]}`,
-        `<p>You have <b>${mine.length}</b> pending task(s)${overdue.length ? ` and <b style="color:#dc2626">${overdue.length} overdue</b>` : ""}.</p>` +
-          emailTable(
-            mine.slice(0, 15).map((t) => [escapeHtml(t.title), STATUS_LABEL[t.status], `${fmt(t.deadline)}${isOverdue(t) ? ' <b style="color:#dc2626">overdue</b>' : ""}`]),
-            ["Task", "Status", "Deadline"],
-          ),
-      ),
-      whatsappTemplate: { name: "daily_summary", params: [p.name.split(" ")[0], String(mine.length), String(overdue.length)] },
-    });
-    sent++;
-  }
-  return { sent };
-}
-
-/** Evening: leaders (admins + managers) get a digest of their team. */
-export async function runLeadershipDigest() {
-  const [tasks, people] = await Promise.all([listAllTasks(), listEmployees()]);
-  const since = Date.now() - 86_400_000;
-  let sent = 0;
-  for (const leader of people.filter((p) => p.role !== "employee")) {
-    const team = leader.role === "admin" ? new Set(people.map((p) => p.id)) : reportsOf(leader, people);
-    const teamTasks = tasks.filter((t) => team.has(t.assigned_to));
-    if (!teamTasks.length) continue;
-    const today = teamTasks.filter((t) => t.completed_at && +new Date(t.completed_at) >= since);
-    const s = summarize(teamTasks);
-    const rows = byEmployee(teamTasks.filter((t) => t.status !== "completed" || today.includes(t)), people)
-      .slice(0, 20)
-      .map((r) => [escapeHtml(r.person.name), String(today.filter((t) => t.assigned_to === r.person.id).length), String(r.pending), r.overdue ? `<b style="color:#dc2626">${r.overdue}</b>` : "0"]);
-    await notify(leader, {
-      kind: "daily_digest",
-      subject: `Team digest ${format(new Date(), "d MMM")}: ${today.length} done today, ${s.overdue} overdue`,
-      text: `Today: ${today.length} completed\nPending: ${s.pending}\nOverdue: ${s.overdue}\n\n${appUrl()}/dashboard`,
-      html: emailLayout(`Team digest · ${format(new Date(), "EEEE, d MMM")}`, `<p><b>${today.length}</b> completed today · <b>${s.pending}</b> pending · <b style="color:#dc2626">${s.overdue}</b> overdue</p>` + emailTable(rows, ["Person", "Done today", "Pending", "Overdue"])),
-      whatsappTemplate: { name: "daily_digest", params: [leader.name.split(" ")[0], String(today.length), String(s.pending), String(s.overdue)] },
-    });
-    sent++;
-  }
-  return { sent };
-}
-
-/** Hourly: tasks that just crossed their deadline alert the doer and the assigner. */
-export async function runOverdueAlerts(windowHours = 1) {
-  const [tasks, people] = await Promise.all([listAllTasks(), listEmployees()]);
-  const now = Date.now();
-  const fresh = tasks.filter((t) => isOverdue(t) && now - +new Date(t.deadline) < windowHours * 3_600_000);
-  for (const t of fresh) {
-    const doer = people.find((p) => p.id === t.assigned_to);
-    const boss = people.find((p) => p.id === t.assigned_by);
-    const m: Message = {
-      kind: "overdue_alert",
-      subject: `Overdue: ${t.title}`,
-      text: `"${t.title}" (assigned to ${doer?.name}) passed its deadline of ${fmt(t.deadline)} and is still ${STATUS_LABEL[t.status]}.\n${link(t)}`,
-      whatsappTemplate: { name: "overdue_alert", params: [t.title, doer?.name ?? "", fmt(t.deadline)] },
-    };
-    if (doer) await notify(doer, m);
-    if (boss && boss.id !== doer?.id) await notify(boss, m);
-  }
-  return { alerts: fresh.length };
-}
-
-/** Monday: weekly report email to everyone. */
-export async function runWeeklyReport() {
-  const [tasks, people] = await Promise.all([listAllTasks(), listEmployees()]);
-  const since = Date.now() - 7 * 86_400_000;
-  const week = tasks.filter((t) => +new Date(t.created_at) >= since || (t.completed_at && +new Date(t.completed_at) >= since));
-  let sent = 0;
-  for (const p of people) {
-    const mine = summarize(week.filter((t) => t.assigned_to === p.id));
-    let leaderBlock = "";
-    if (p.role !== "employee") {
-      const team = p.role === "admin" ? new Set(people.map((x) => x.id)) : reportsOf(p, people);
-      const rows = byEmployee(week.filter((t) => team.has(t.assigned_to)), people).map((r) => [escapeHtml(r.person.name), `${r.completionRate}%`, `${r.onTimeRate}%`, r.avgRating ? `${r.avgRating}/5` : "–", String(r.overdue)]);
-      if (rows.length) leaderBlock = `<h3 style="margin-top:24px">Your team this week</h3>` + emailTable(rows, ["Person", "Completion", "On time", "Quality", "Overdue"]);
+    // 1) not acknowledged within 24 hours -> assignee, WhatsApp
+    if (t.status === "assigned" && now - +new Date(t.created_at) > 24 * H) {
+      await notify(owner, { kind: "ack_reminder", taskId: t.id, subject: `Please acknowledge: ${t.title}`, text: `Hi ${first(owner.name)}, you haven't acknowledged ${t.code} yet. Deadline ${fmtDate(t.deadline)}. ${link(t)}`, whatsappTemplate: { name: "ack_reminder", params: [first(owner.name), t.title, fmtDate(t.deadline)] } }, ["whatsapp"], `ack:${t.id}`);
+      bump("ack_reminder");
     }
-    await notify(
-      p,
-      {
-        kind: "weekly_report",
-        subject: `Weekly report: ${mine.completed} completed, ${mine.pending} pending`,
-        text: `Your week: ${mine.completed} completed, ${mine.pending} pending, ${mine.overdue} overdue. On-time rate ${mine.onTimeRate}%.`,
-        html: emailLayout("Your weekly report", emailTable([[String(mine.total), String(mine.completed), String(mine.pending), String(mine.overdue), `${mine.onTimeRate}%`]], ["Assigned", "Completed", "Pending", "Overdue", "On time"]) + leaderBlock),
-      },
-      ["email"],
-    );
+
+    if (!isOverdue(t, now) && t.status !== "submitted") {
+      // 2) 48 hours before -> WhatsApp + Email; 3) 24 hours before -> WhatsApp
+      if (toDeadline > 0 && toDeadline <= 24 * H) {
+        await notify(owner, { kind: "due_24h", taskId: t.id, subject: `Due in 24 hours: ${t.title}`, text: `${t.code} is due ${fmtDateTime(t.deadline)}. ${link(t)}`, whatsappTemplate: { name: "deadline_24h", params: [first(owner.name), t.title, fmtDateTime(t.deadline)] } }, ["whatsapp"], key("due24"));
+        bump("due_24h");
+      } else if (toDeadline > 24 * H && toDeadline <= 48 * H) {
+        await notify(owner, { kind: "due_48h", taskId: t.id, subject: `Due in 48 hours: ${t.title}`, text: `${t.code} is due ${fmtDateTime(t.deadline)}. ${link(t)}`, whatsappTemplate: { name: "deadline_48h", params: [first(owner.name), t.title, fmtDateTime(t.deadline)] } }, ["whatsapp", "email"], key("due48"));
+        bump("due_48h");
+      }
+    }
+
+    if (isOverdue(t, now)) {
+      // 4) deadline missed -> assignee + CEO's Office (WhatsApp + Email)
+      const missed = { kind: "deadline_missed", taskId: t.id, subject: `Deadline missed: ${t.title}`, text: `${t.code} (${owner.name}) passed its deadline ${fmtDateTime(t.deadline)} and is ${STATUS_LABEL[t.status]}. ${link(t)}`, whatsappTemplate: { name: "deadline_missed", params: [t.title, owner.name, fmtDateTime(t.deadline)] } };
+      for (const p of [owner, ...supers.filter((s) => s.id !== owner.id)]) await notify(p, missed, ["whatsapp", "email"], key("missed"));
+      bump("deadline_missed");
+      // 5) overdue by 3 days -> assignee + CEO's Office escalation
+      if (late >= 3) {
+        const esc = { kind: "overdue_3d", taskId: t.id, subject: `Escalation: ${t.title} is ${late} days overdue`, text: `${t.code} owned by ${owner.name} is ${late} days overdue. Please update the status or explain the delay. ${link(t)}`, whatsappTemplate: { name: "overdue_escalation", params: [t.title, owner.name, String(late)] } };
+        for (const p of [owner, ...supers.filter((s) => s.id !== owner.id)]) await notify(p, esc, ["whatsapp", "email"], key("od3"));
+        bump("overdue_3d");
+      }
+      // 6) overdue by 7 days -> CEO's Office + CEO escalation report
+      if (late >= 7) {
+        for (const p of supers) await notify(p, { kind: "overdue_7d", taskId: t.id, subject: `Escalation report: ${t.title} is ${late} days overdue`, text: `${t.code} owned by ${owner.name} (${t.department}) is ${late} days overdue. Original deadline ${fmtDate(t.original_deadline)}, extensions: ${t.extension_count}. ${link(t)}` }, ["email", "whatsapp"], key("od7"));
+        bump("overdue_7d");
+      }
+    }
+
+    // 7) no progress update for a few days -> nudge the owner (once per stale period)
+    if (isStale(t, now)) {
+      const period = Math.floor((now - +new Date(t.last_activity_at)) / (STALE_DAYS * 24 * H));
+      await notify(owner, { kind: "stale", taskId: t.id, subject: `Progress update needed: ${t.title}`, text: `No update on ${t.code} for ${STALE_DAYS}+ days. Please post progress or report a blocker. ${link(t)}` }, ["whatsapp"], `stale:${t.id}:${period}`);
+      bump("stale");
+    }
+  }
+  return counts;
+}
+
+/* ------------------------------------------------------------- Monday report (§06) */
+
+function personalReport(p: Employee, tasks: Task[], now: number) {
+  const mine = tasks.filter((t) => t.assignee_id === p.id && t.status !== "cancelled");
+  const s = summarize(mine, now);
+  const urgent = mine.filter((t) => isOverdue(t, now));
+  const upcoming = mine.filter((t) => isOpen(t) && !isOverdue(t, now) && +new Date(t.deadline) - now < 14 * 24 * H).sort((a, b) => a.deadline.localeCompare(b.deadline));
+  const html = emailLayout(
+    `Weekly Task Accountability Report | ${p.name}`,
+    `<p>Hi ${escapeHtml(first(p.name))},</p><p>Here is your weekly task performance summary.</p>` +
+      statTiles([["Total assigned", s.total], ["Completed", s.completed, "#15803d"], ["Overdue", s.overdue, "#b91c1c"], ["Upcoming", upcoming.length]]) +
+      (urgent.length ? `<h3 style="margin:20px 0 4px">Tasks requiring immediate attention</h3>` + emailTable(urgent.map((t) => [escapeHtml(t.title), fmtDate(t.deadline), `<b style="color:#b91c1c">Overdue</b>`]), ["Task", "Deadline", "Status"]) : "") +
+      (upcoming.length ? `<h3 style="margin:20px 0 4px">Upcoming deadlines</h3>` + emailTable(upcoming.map((t) => [escapeHtml(t.title), fmtDate(t.deadline)]), ["Task", "Deadline"]) : "") +
+      `<p>Please update your task status and submit the relevant deliverables through the dashboard.</p><p>Regards,<br/>CEO's Office | Next Toppers</p>`,
+  );
+  return { s, urgent, upcoming, html };
+}
+
+export async function runWeeklyReport(now = Date.now()) {
+  const [tasks, people] = await Promise.all([all("tasks"), listPeople()]);
+  const week = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(now));
+  let sent = 0;
+  for (const p of people) {
+    if (p.role === "super_admin") {
+      const s = summarize(tasks, now);
+      const rows = byDepartment(tasks.filter((t) => isOpen(t) || +new Date(t.created_at) > now - 30 * 24 * H)).map((d) => [escapeHtml(d.department), `${d.completionRate}%`, `${d.onTimeRate}%`, String(d.overdue), String(d.underReview)]);
+      const html = emailLayout(
+        "Weekly organisation report",
+        statTiles([["Open", s.open], ["Overdue", s.overdue, "#b91c1c"], ["Pending approval", s.underReview], ["On-time rate", `${s.onTimeRate}%`]]) +
+          emailTable(rows, ["Department", "Completion", "On time", "Overdue", "Awaiting review"]) +
+          `<p>Not acknowledged: <b>${s.notAcknowledged}</b> · Blocked: <b>${s.blocked}</b> · No recent update: <b>${s.stale}</b> · Repeated extensions: <b>${s.extended}</b></p>`,
+        { label: "Open executive dashboard", path: "/dashboard" },
+      );
+      await notify(p, { kind: "weekly_org_report", subject: "Weekly organisation report", text: `Open ${s.open}, overdue ${s.overdue}, awaiting approval ${s.underReview}, on-time ${s.onTimeRate}%.`, html }, ["email"], `weekly-org:${week}`);
+    } else {
+      const r = personalReport(p, tasks, now);
+      if (!r.s.total) continue;
+      await notify(p, { kind: "weekly_report", subject: `Weekly Task Accountability Report | ${p.name}`, text: `Assigned ${r.s.total}, completed ${r.s.completed}, overdue ${r.s.overdue}, upcoming ${r.upcoming.length}.`, html: r.html }, ["email"], `weekly:${week}`);
+    }
     sent++;
   }
   return { sent };

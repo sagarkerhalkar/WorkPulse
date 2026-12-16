@@ -1,6 +1,7 @@
 import { PageHeader } from "@/components/ui";
 import { isSupabaseConfigured } from "@/lib/config";
-import { getCurrentUser } from "@/lib/repo";
+import { getCurrentUser } from "@/lib/people";
+import { ROLE_LABEL } from "@/lib/types";
 import PasswordForm from "./PasswordForm";
 
 export const metadata = { title: "My account" };
@@ -11,7 +12,7 @@ export default async function AccountPage() {
     ["Name", me.name],
     ["Username", me.username ?? "—"],
     ["Email", me.email],
-    ["Access level", me.role === "admin" ? "Admin (sees everything)" : me.role === "manager" ? "Manager (assigns to their team)" : "Employee (own tasks)"],
+    ["Access level", ROLE_LABEL[me.role] + (me.tech_admin ? " · Technical admin" : "")],
     ["Department", me.department],
     ["WhatsApp", me.whatsapp ?? "Not set: ask an admin"],
     ["Telegram", me.telegram_chat_id ? "Connected" : "Not connected: open the company bot and send /start " + me.email],

@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { linkTelegram, listEmployees } from "@/lib/repo";
+import { linkTelegram, listPeople } from "@/lib/people";
 
 /**
  * Telegram webhook. An employee opens the bot and sends:  /start their@email.com
@@ -17,10 +17,10 @@ export async function POST(req: Request) {
   if (!chatId) return NextResponse.json({ ok: true });
 
   const email = text.replace("/start", "").trim().toLowerCase();
-  const person = (await listEmployees()).find((e) => e.email.toLowerCase() === email);
+  const person = (await listPeople()).find((e) => e.email.toLowerCase() === email);
   const reply = person
-    ? `Linked! Hi ${person.name.split(" ")[0]}, you will now receive WorkPulse task alerts here.`
-    : "Welcome to WorkPulse. Send /start followed by your work email to link your account.";
+    ? `Linked! Hi ${person.name.split(" ")[0]}, you will now receive Command Centre task alerts here.`
+    : "Welcome to the Next Toppers Command Centre. Send /start followed by your work email to link your account.";
   if (person) await linkTelegram(person.id, chatId);
   if (process.env.TELEGRAM_BOT_TOKEN) {
     await fetch(`https://api.telegram.org/bot${process.env.TELEGRAM_BOT_TOKEN}/sendMessage`, {

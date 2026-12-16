@@ -1,7 +1,7 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
-const PROTECTED = ["/dashboard", "/tasks", "/team", "/analytics", "/notifications", "/account"];
+const PROTECTED = ["/dashboard", "/tasks", "/meetings", "/calendar", "/reports", "/team", "/notifications", "/account"];
 
 export async function middleware(req: NextRequest) {
   const res = NextResponse.next({ request: req });
@@ -18,7 +18,7 @@ export async function middleware(req: NextRequest) {
     });
     signedIn = Boolean((await sb.auth.getUser()).data.user);
   } else {
-    signedIn = Boolean(req.cookies.get("wp_demo_user")?.value);
+    signedIn = Boolean(req.cookies.get("cc_demo_user")?.value);
   }
 
   if (needsAuth && !signedIn) {
@@ -30,4 +30,4 @@ export async function middleware(req: NextRequest) {
   return res;
 }
 
-export const config = { matcher: ["/((?!_next|api|favicon|.*\\.(?:png|jpg|svg|webp)).*)"] };
+export const config = { matcher: ["/((?!_next|manifest.webmanifest|.*\\.(?:png|jpg|svg|webp|ico)).*)"] };

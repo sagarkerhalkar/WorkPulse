@@ -3,7 +3,8 @@ import DeletePerson from "@/components/DeletePerson";
 import PersonForm from "@/components/PersonForm";
 import { PageHeader } from "@/components/ui";
 import { isSupabaseConfigured } from "@/lib/config";
-import { getCurrentUser, listAllPeople } from "@/lib/repo";
+import { getCurrentUser, listAllPeople } from "@/lib/people";
+import { canManagePeople, isSuper } from "@/lib/permissions";
 import { editPersonAction } from "../actions";
 
 export const metadata = { title: "Edit person" };
@@ -11,7 +12,7 @@ export const metadata = { title: "Edit person" };
 export default async function EditPersonPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const me = (await getCurrentUser())!;
-  if (me.role !== "admin") redirect("/team");
+  if (!canManagePeople(me)) redirect("/team");
   const people = await listAllPeople();
   const person = people.find((p) => p.id === id);
   if (!person) notFound();
@@ -21,9 +22,10 @@ export default async function EditPersonPage({ params }: { params: Promise<{ id:
       <PersonForm
         action={editPersonAction}
         person={person}
-        managers={people.filter((p) => p.role !== "employee" && p.active !== false).map((p) => ({ id: p.id, name: p.name, title: p.title }))}
+        managers={people.filter((p) => p.role !== "member" && p.active !== false).map((p) => ({ id: p.id, name: p.name, title: p.title }))}
         departments={[...new Set(people.map((p) => p.department))].sort()}
         demo={!isSupabaseConfigured}
+        superAdmin={isSuper(me)}
       />
       {me.id !== person.id && <DeletePerson id={person.id} name={person.name.split(" ")[0]} />}
     </div>

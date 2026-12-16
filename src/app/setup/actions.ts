@@ -2,7 +2,7 @@
 
 import { redirect } from "next/navigation";
 import { isSupabaseConfigured } from "@/lib/config";
-import { countPeople, createPerson } from "@/lib/repo";
+import { countPeople, createPerson } from "@/lib/people";
 import { supabaseServer } from "@/lib/supabase";
 
 /** One-time: creates the very first admin (the CEO). Locked forever once anyone exists. */
@@ -19,7 +19,7 @@ export async function setupAdminAction(_: unknown, form: FormData): Promise<{ er
   if (password.length < 8) return { error: "Password must be at least 8 characters." };
   if (password !== String(form.get("confirm") ?? "")) return { error: "The two passwords don't match." };
   try {
-    await createPerson({ name: s("name"), email, username, role: "admin", title: s("title") || "Chief Executive Officer", department: "Leadership", manager_id: null, city: s("city"), whatsapp: null }, password);
+    await createPerson({ name: s("name"), email, username, role: "super_admin", tech_admin: true, title: s("title") || "CEO & Co-founder", department: "CEO's Office", manager_id: null, city: s("city"), whatsapp: null }, password);
   } catch (e) {
     return { error: (e as Error).message };
   }

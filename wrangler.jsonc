@@ -8,7 +8,7 @@
   "services": [{ "binding": "WORKER_SELF_REFERENCE", "service": "workpulse" }],
   "observability": { "enabled": true },
   // Scheduled jobs (UTC). Keep in sync with worker.ts
-  "triggers": { "crons": ["30 3 * * 1-6", "30 13 * * 1-6", "0 * * * *", "35 3 * * 1"] },
+  "triggers": { "crons": ["0 * * * *", "30 3 * * 1"] },
   // Non-secret settings. Put secrets (keys, tokens) in: npx wrangler secret put NAME
   "vars": { "APP_TIMEZONE": "Asia/Kolkata" }
 }

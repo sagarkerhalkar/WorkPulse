@@ -15,7 +15,7 @@ export default function LoginForm({ demo, demoUsers, next }: { demo: boolean; de
   const [pick, setPick] = useState(demoUsers[0]?.id);
 
   return (
-    <div className="relative grid min-h-screen lg:grid-cols-2">
+    <div className="relative grid min-h-[100dvh] lg:grid-cols-2">
       <div aria-hidden className="pointer-events-none absolute inset-0 -z-10">
         <div className="absolute -left-40 top-0 h-[600px] w-[600px] rounded-full bg-brand-600/25 blur-[140px]" />
         <div className="absolute inset-0 grid-bg" />
@@ -24,7 +24,7 @@ export default function LoginForm({ demo, demoUsers, next }: { demo: boolean; de
       <div className="relative hidden flex-col justify-between overflow-hidden border-r border-white/5 p-12 lg:flex">
         <Link href="/" className="flex items-center gap-2.5">
           <span className="grid h-8 w-8 place-items-center rounded-lg bg-gradient-to-br from-brand-500 to-aqua-500"><CheckCircle2 size={18} /></span>
-          <span className="font-display text-lg font-semibold">WorkPulse</span>
+          <span className="font-display text-lg font-semibold">Next Toppers Command Centre</span>
         </Link>
         <div className="mx-auto w-full max-w-xl"><WorkflowStage compact /></div>
         <div>
@@ -36,7 +36,8 @@ export default function LoginForm({ demo, demoUsers, next }: { demo: boolean; de
       <div className="flex items-center justify-center p-6">
         <motion.form action={action} initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.6 }} className="glass w-full max-w-md p-8">
           <input type="hidden" name="next" value={next} />
-          <h1 className="font-display text-2xl font-semibold">Sign in to WorkPulse</h1>
+          <h1 className="font-display text-2xl font-semibold">Sign in</h1>
+          <p className="mt-1 text-sm text-white/45">Next Toppers Command Centre</p>
 
           {demo ? (
             <>
@@ -44,7 +45,7 @@ export default function LoginForm({ demo, demoUsers, next }: { demo: boolean; de
                 Demo mode: no database is connected yet, so choose who to sign in as. Connect Supabase (see README) to use real accounts.
               </p>
               <input type="hidden" name="demoUser" value={pick} />
-              <div className="mt-6 max-h-[360px] space-y-1.5 overflow-y-auto pr-1">
+              <div className="mt-5 max-h-[44dvh] space-y-1.5 overflow-y-auto pr-1">
                 {demoUsers.map((u) => (
                   <button type="button" key={u.id} onClick={() => setPick(u.id)} className={`flex w-full items-center gap-3 rounded-xl border px-3 py-2.5 text-left transition ${pick === u.id ? "border-brand-400/60 bg-brand-500/15" : "border-white/5 bg-white/[0.03] hover:bg-white/[0.06]"}`}>
                     <Avatar name={u.name} size={34} />
@@ -52,7 +53,7 @@ export default function LoginForm({ demo, demoUsers, next }: { demo: boolean; de
                       <span className="block truncate text-sm font-medium">{u.name}</span>
                       <span className="block truncate text-xs text-white/45">{u.title}</span>
                     </span>
-                    <span className="rounded-full bg-white/5 px-2 py-0.5 text-[11px] capitalize text-white/60">{u.role}</span>
+                    <span className="shrink-0 rounded-full bg-white/5 px-2 py-0.5 text-[11px] text-white/60">{u.role}</span>
                   </button>
                 ))}
               </div>

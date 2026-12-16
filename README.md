@@ -1,190 +1,124 @@
-# WorkPulse: work tracking for Next Toppers leadership
+# Next Toppers Command Centre
 
-WorkPulse lets the CEO, directors and department heads assign work to their teams and follow it until it's finished. The team gets automatic updates by **Email, WhatsApp and Telegram**.
+Task management and accountability system for the CEO's Office. Every decision from a core team meeting becomes an **actionable, time-bound, traceable task** with **one accountable owner**. Reminders and escalations go out automatically on WhatsApp, email and the dashboard.
 
-**Features**
+[![CI](https://github.com/sagarkerhalkar/WorkPulse/actions/workflows/ci.yml/badge.svg)](https://github.com/sagarkerhalkar/WorkPulse/actions/workflows/ci.yml)
 
-- **Assign work:** title, details, priority and deadline, for one person or several at once. The person is alerted right away.
-- **Timeline:** every status change records *when* it happened, *from which status* and *who* made it (Not started → Working → Completed / Rework).
-- **Proof of work:** a link, photo or video is required before a task can be marked complete.
-- **Quality review:** the assigner rates the work 1–5 with feedback, or sends it back for rework.
-- **Automatic messages:**
-  - morning list for each person
-  - hourly overdue alerts
-  - evening digest for leaders
-  - Monday weekly report by email
-- **Analytics:** daily, weekly, monthly, quarterly, half-yearly and yearly views by employee and department.
-- **Roles:**
-  - **admin** (CEO/directors) sees everything
-  - **manager** sees their own reporting line
-  - **employee** sees only their own tasks
-- **Design:** dark interface with a live 3D task board that responds to the mouse, 3D tilt cards, scroll animations and animated charts.
+* **[Plan and roadmap](docs/ROADMAP.md):** status against the proposal, rollout plan, backlog
+* **[Architecture and flows](docs/ARCHITECTURE.md):** app diagram, task lifecycle, escalation timeline, permissions, data model, CI/CD
 
-Built with Next.js 15 (App Router) · TypeScript · Tailwind CSS · Framer Motion (CSS 3D) · Recharts · Supabase (Postgres, Auth, Storage).
+Built with Next.js 15 · TypeScript · Tailwind · Framer Motion · Supabase (Postgres + Auth) · Cloudflare Workers · Playwright
 
 ---
 
-## How it works, from zero
+## What it does
 
-### Who can do what
-| Access level | Who | Can |
-|---|---|---|
-| **Admin** | CEO, directors | Everything: see all work, assign to anyone, **add, edit, deactivate and delete people**, reset passwords |
-| **Manager** | Department heads | Assign and track work for the people who report to them (directly or indirectly), review quality |
-| **Employee** | Everyone else | See their own tasks, update status, attach proof, change their own password |
+| Area | Highlights |
+|---|---|
+| **Roles** | Super Admin (CEO, CEO's Office) · Core Team · Department Head · Team Lead · Task Assignee, plus a *tech admin* flag for the IT Head (manages people and the platform, with no approval rights) |
+| **Tasks** | Auto ID `NT-2026-001`, one owner, collaborators, reviewer, meeting reference, start date, deadline, priority, milestones with their own deadlines, document links, dependencies, deliverables, full activity history |
+| **Lifecycle** | Assigned → **Acknowledged** → In progress → **Submitted for review** → Approved & closed / Changes requested. Also Blocked, On hold, Cancelled. **Overdue is calculated automatically.** |
+| **Safeguards** | Mandatory acknowledgement · deliverable link required to submit · delay reason required when late · only the CEO's Office changes deadlines · extension requests need approval · original deadline always kept · append-only activity log · tasks can't be deleted · reopening |
+| **Escalations** | 24h no acknowledgement · 48h and 24h before deadline · deadline missed · +3 days · +7 days to the CEO · no update for 3 days · submitted / approved / changes / deadline changed · Monday 9 AM report |
+| **Meetings** | Minutes of Meeting with attendees, agenda, decisions, minutes link; action items become tasks; previous-meeting review shows who is behind |
+| **Dashboards** | CEO executive overview (needs-attention tabs, department performance); member "My work"; calendar; reports with weekly to yearly trend, people, departments, meetings; CSV and PDF export |
+| **Devices** | Phone, tablet and laptop layouts; no long pages; installable as an app; tested on Chrome, Firefox, Safari, iPad, Android and iPhone |
 
-### First day (one time)
-1. Connect the database (section 3a) and open the app. Because nobody exists yet, it shows **First-time setup**.
-2. Create the admin (the CEO): name, email, **username** and **password**, all chosen by you. That screen never appears again.
-3. Go to **Team → Add person** for each person. Fill in:
-   - name, title, department
-   - who they report to
-   - access level
-   - email, username and password (or click **Generate**)
-   - WhatsApp number
-4. Share each person's username and password with them privately. They sign in with their **username or email**, and can change their password under **My account**.
-
-### Every day
-- **Leaders** click **Assign work**, choose a title, details, deadline, priority and one or more people. Each person gets an alert at once.
-- **Employees** open the task, click **Start working**, attach proof (a link, photo or video) and click **Mark as completed**. The assigner is told.
-- **The assigner** reviews the proof and **rates it 1–5** or **sends it back for rework**.
-- **The automatic messages** go out on schedule (see section 3e). No one has to chase anyone.
-
-### Managing people (admins)
-- **Add:** go to Team → Add person.
-- **Edit details or change access level:** go to Team and click the pencil on a person's card.
-- **Forgot password:** open the person (pencil) and type a new password in "Set a new password". It works immediately. There is no email reset, because the admin controls passwords.
-- **Someone left:** open the person and untick **Active**. They can no longer sign in, but their past work stays in the reports. You can tick Active again to restore them.
-- **Added by mistake:** open the person and choose **Delete permanently**. This only works if they have no tasks; otherwise deactivate them.
-- **Safety rules:** you can't delete or remove admin access from yourself, and the last admin can't be deleted.
+---
 
 ## 1. Run it on your PC (Windows, Mac or Linux)
 
-You need **Node.js 20 or newer** (https://nodejs.org, LTS version) and **Git**.
+You need **Node.js 20+** and **Git**.
 
-```bash
+```powershell
+cd D:\
 git clone https://github.com/sagarkerhalkar/WorkPulse.git
 cd WorkPulse
 npm install
 npm run dev
 ```
 
-**Busy ports are handled automatically.** The app starts on port 3000, and if 3000 is in use it tries 3001, 3002 and so on until it finds a free one. The terminal shows the address to open:
+The app finds a **free port** by itself (3000, 3001, 3002 …) and prints the address, for example `Command Centre -> http://localhost:3002`. To start the search from another port: `$env:PORT=4500; npm run dev` (PowerShell).
 
-```
-  WorkPulse -> http://localhost:3002  (dev mode)
-```
+Without a database, the app runs in **demo mode** with sample data. You choose who to sign in as, and the **Preview as** menu at the top switches between roles, like the concept prototype does.
 
-To start the search from a different port:
-- Windows PowerShell: `$env:PORT=4500; npm run dev`
-- Mac/Linux: `PORT=4500 npm run dev`
+## 2. Go live
 
-To check which program is using a port on Windows: `netstat -ano | findstr :3000`, then look up the PID in Task Manager.
-
-Without a database, the app runs in **demo mode** with sample people and tasks. On the sign-in page you can choose any person (CEO, manager or employee) to see the app from their side.
-
-For a faster production run on your PC: `npm run build`, then `npm run start`.
-
-## 2. Put it online with Cloudflare
-
-There are two ways. **Option B is the proper, permanent one.**
-
-### Option A: Quick public link from your PC (Cloudflare Tunnel)
-Good for a demo to the CEO today. The PC has to stay on.
-
-1. Install `cloudflared`: https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/ (on Windows: `winget install --id Cloudflare.cloudflared`).
-2. Run `npm run build`, then `npm run share`.
-3. The terminal prints a public link like `https://random-words.trycloudflare.com`. Anyone can open it, and no router ports need to be opened.
-
-To use your own domain (for example `work.yourdomain.com`), create a **named tunnel** in Cloudflare Zero Trust → Networks → Tunnels, and point it at `http://localhost:<port>`.
-
-### Option B: Host it on Cloudflare Workers (recommended, always on)
-The app runs on Cloudflare's global network, so your PC doesn't need to be on. The automatic messages run on Cloudflare **Cron Triggers**, already set up in `wrangler.jsonc` and `worker.ts`. It uses the free Workers plan to start.
-
-**The easiest route is to deploy straight from GitHub:**
-1. In the Cloudflare dashboard, go to **Workers & Pages → Create → Import a repository** and pick `sagarkerhalkar/WorkPulse`.
-2. Set the build command to `npx opennextjs-cloudflare build` and the deploy command to `npx opennextjs-cloudflare deploy`.
-3. Under **Settings → Variables and Secrets**, add every value from `.env.example`. Variables that start with `NEXT_PUBLIC_` must also be added as **build** variables. Keys and tokens should be marked as **Secret**.
-4. Under **Settings → Domains & Routes**, add your custom domain, for example `work.yourdomain.com`.
-
-From then on, every push to GitHub deploys automatically.
-
-**Or deploy from your own computer** (on Windows, use WSL, because the build tool works best on Linux/Mac):
-```bash
-npx wrangler login
-npx wrangler secret put SUPABASE_SERVICE_ROLE_KEY   # repeat for each secret
-npm run cf:deploy
-```
-
-## 3. Connect the real services
-
-### a) Database (Supabase, free tier is fine)
+### a) Database: Supabase (free tier is fine)
 1. Create a project at https://supabase.com.
-2. In **SQL Editor**, run `supabase/schema.sql`.
-3. Open the app. It shows **First-time setup**, where you create the admin. After that, add everyone else from **Team → Add person** (no SQL needed).
-4. Put the project URL, anon key and service-role key in `.env.local` (copy `.env.example`), and in Cloudflare's variables.
+2. In **SQL Editor**, paste and run `supabase/schema.sql`.
+3. Copy the URL, the `anon` key and the `service_role` key into `.env.local` (copy `.env.example` first).
+4. Open the app. The **first-time setup** screen creates the Super Admin with a username and password you choose. After that, add people from **Team → Add person**.
 
-### b) Email
-Create a key at https://resend.com, verify your sending domain (you can do this from Cloudflare DNS in a few clicks), then set `RESEND_API_KEY` and `EMAIL_FROM`.
+### b) Hosting: Cloudflare Workers (recommended)
+**Choose one** of these two options, not both:
 
-### c) Telegram
-1. In Telegram, talk to **@BotFather**, send `/newbot` and copy the token into `TELEGRAM_BOT_TOKEN`.
-2. After you deploy, register the webhook once by opening this in a browser:
-   `https://api.telegram.org/bot<TOKEN>/setWebhook?url=<APP_URL>/api/telegram&secret_token=<CRON_SECRET>`
-3. Each employee opens the bot and sends `/start their@email.com`. From then on, their alerts arrive in Telegram.
+* **Option 1: Cloudflare Git integration.** Go to Workers & Pages → Create → Import a repository → `WorkPulse`. Set the build command to `npx opennextjs-cloudflare build` and the deploy command to `npx opennextjs-cloudflare deploy`. If you use this, delete `.github/workflows/deploy.yml`.
+* **Option 2: GitHub Actions (already set up).** Add the secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` in GitHub (Settings → Secrets and variables → Actions). After that, every change that passes CI on `main` deploys automatically.
 
-### d) WhatsApp
-Use the **WhatsApp Business Cloud API** (Meta) directly or through an Indian provider (AiSensy, Interakt, Wati).
-- Set `WHATSAPP_TOKEN` and `WHATSAPP_PHONE_NUMBER_ID`.
-- Messages that the business starts need **templates approved by Meta**. Create these templates, with body variables in this order:
+For either option:
+* Put runtime secrets in Cloudflare (Workers → Settings → Variables and Secrets): `SUPABASE_SERVICE_ROLE_KEY`, `CRON_SECRET`, `RESEND_API_KEY`, `EMAIL_FROM`, `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `TELEGRAM_BOT_TOKEN`.
+* Values starting with `NEXT_PUBLIC_` are needed **at build time**.
+* To add a custom domain, go to Workers → `workpulse` → Settings → Domains & Routes → `work.nexttoppers.eu.org`.
+* The scheduled jobs run on Cloudflare Cron Triggers (see `wrangler.jsonc`): escalations every hour, and the Monday 9:00 AM IST report.
+
+For a quick demo from a PC, install `cloudflared`, then run `npm run build` and `npm run share`. You get a temporary public `trycloudflare.com` link.
+
+### c) Email
+Create an API key at https://resend.com and verify your sending domain (this takes a few clicks if the domain is on Cloudflare DNS). Then set `RESEND_API_KEY` and `EMAIL_FROM`.
+
+### d) WhatsApp (official Business Platform API only)
+Get a WhatsApp Business account from Meta, or from a provider such as AiSensy, Interakt or Wati. Set `WHATSAPP_TOKEN` and `WHATSAPP_PHONE_NUMBER_ID`, and collect each person's **opt-in**.
+
+Messages the business starts need **Meta-approved templates**. The body variables must be in this order:
 
 | Template | Variables |
 |---|---|
-| `task_assigned` | first name, assigner, task, deadline |
-| `task_completed` | person, task |
-| `task_rework` | reviewer, task |
-| `daily_summary` | first name, pending count, overdue count |
-| `daily_digest` | first name, done today, pending, overdue |
-| `overdue_alert` | task, owner, deadline |
+| `task_assigned` | first name, task, assigned by, priority, deadline, subtasks |
+| `ack_reminder` | first name, task, deadline |
+| `deadline_48h` / `deadline_24h` | first name, task, deadline |
+| `deadline_missed` | task, owner, deadline |
+| `overdue_escalation` | task, owner, days overdue |
+| `changes_requested` | first name, task, reviewer |
 
-### e) Automatic message schedule
-
-| Job | Time (IST) | Endpoint |
-|---|---|---|
-| Morning list for each person | 9:00 AM Mon–Sat | `/api/cron/daily-summary` |
-| Evening digest for leaders | 7:00 PM Mon–Sat | `/api/cron/daily-digest` |
-| Overdue alerts | Every hour | `/api/cron/overdue` |
-| Weekly report | Monday 9:05 AM | `/api/cron/weekly` |
-
-- **On Cloudflare Workers**, these run by themselves.
-- **With the PC + tunnel option**, use a free scheduler such as cron-job.org to call each endpoint with the header `Authorization: Bearer <CRON_SECRET>`.
-- **On Vercel**, `vercel.json` handles it.
+### e) Telegram (optional, free)
+1. Create a bot with **@BotFather** and set `TELEGRAM_BOT_TOKEN`.
+2. Register the webhook once by opening: `https://api.telegram.org/bot<TOKEN>/setWebhook?url=<APP_URL>/api/telegram&secret_token=<CRON_SECRET>`
+3. Each person sends `/start their@email.com` to the bot to link their account.
 
 ---
 
+## 3. Managing people
+* **Add:** Team → **Add person**. Fill in the name, role, department, manager, email, username, password and WhatsApp number.
+* **Forgot password:** open the person and type a new password. It works immediately.
+* **Someone left:** untick **Active**. Their access is revoked and their history stays.
+* **Added by mistake:** **Delete permanently**. This only works if they have no task history.
+* **Rules:**
+  * Only a Super Admin can grant Super Admin or tech-admin rights.
+  * Nobody can remove their own access.
+  * The last Super Admin can't be removed.
+
+## 4. Quality checks (CI/CD)
+* On every push or pull request, GitHub Actions type-checks and builds the app. It then runs the end-to-end tests on **Chrome, Firefox, Safari (WebKit), iPad, Android and iPhone**.
+* On `main`, when CI passes, the app deploys to Cloudflare. A smoke test then checks the live site.
+* To run the tests locally:
+
+```bash
+npm run build
+npx playwright install
+npm run test:e2e
+```
+
 ## Project structure
-
 ```
-src/
-  app/
-    page.tsx                 Landing page (3D live task board, animations)
-    login/                   Sign-in (demo picker or Supabase email/password)
-    (app)/dashboard          KPIs, trends, overdue, top performers
-    (app)/tasks              List with filters, assign form, task detail (timeline, proof, review)
-    (app)/team               People cards with 90-day performance
-    (app)/analytics          Daily → yearly, by person and department
-    (app)/notifications      Channel status, schedule, delivery log
-    api/cron/[job]           Scheduled jobs
-    api/telegram             Telegram bot webhook
-  components/                WorkflowStage (3D board), Landing, Charts, TaskTable, UI kit
-  lib/
-    repo.ts                  All data access (Supabase or demo)
-    notify.ts                Email / WhatsApp / Telegram delivery and logging
-    jobs.ts                  Message templates and scheduled jobs
-    stats.ts                 Analytics calculations
-supabase/schema.sql          Tables, indexes, security, storage bucket
-scripts/run.mjs              Starts the app on a free port; `npm run share` adds a Cloudflare Tunnel
-worker.ts, wrangler.jsonc    Cloudflare Workers entry point and Cron Triggers
+src/lib/         types · permissions · store (DB or demo) · tasks (workflow) · jobs (escalations) · notify · stats · people
+src/app/(app)/   dashboard · tasks · meetings · calendar · reports · team · notifications (inbox) · account
+src/app/api/     cron/[job] · export (CSV) · telegram
+supabase/        schema.sql (tables, append-only activity log, no-delete rule, RLS)
+docs/            ROADMAP.md · ARCHITECTURE.md
+tests/e2e/       Playwright tests (all browsers and devices)
+.github/         ci.yml · deploy.yml · dependabot.yml
+worker.ts        Cloudflare entry point + cron triggers
 ```
 
-Landing-page photos come from Unsplash (free licence). To use your own, replace the URLs in `src/lib/config.ts`.
+> **Privacy:** this repository is public, so the demo data uses made-up names. Never commit `.env.local` or real staff data. Make the repository private before adding anything sensitive.

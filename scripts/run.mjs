@@ -31,7 +31,7 @@ async function freePort(from) {
 const port = await freePort(startPort);
 const nextBin = require.resolve("next/dist/bin/next");
 const nextMode = mode === "dev" ? "dev" : "start";
-console.log(`\n  WorkPulse -> http://localhost:${port}  (${nextMode} mode)\n`);
+console.log(`\n  Command Centre -> http://localhost:${port}  (${nextMode} mode)\n`);
 
 const app = spawn(process.execPath, [nextBin, nextMode, "-p", String(port)], {
   stdio: "inherit",

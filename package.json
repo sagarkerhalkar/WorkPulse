@@ -1,8 +1,8 @@
 {
-  "name": "nt-work-monitor",
+  "name": "nt-command-centre",
   "version": "1.0.0",
   "private": true,
-  "description": "WorkPulse \u2014 work assignment, tracking and accountability platform for leadership teams (Next Toppers)",
+  "description": "Next Toppers Command Centre: task management and accountability system for the CEO's Office",
   "scripts": {
     "dev": "node scripts/run.mjs dev",
     "build": "next build",
@@ -10,7 +10,10 @@
     "share": "node scripts/run.mjs share",
     "lint": "next lint",
     "cf:preview": "opennextjs-cloudflare build && opennextjs-cloudflare preview",
-    "cf:deploy": "opennextjs-cloudflare build && opennextjs-cloudflare deploy"
+    "cf:deploy": "opennextjs-cloudflare build && opennextjs-cloudflare deploy",
+    "typecheck": "tsc --noEmit",
+    "test:e2e": "playwright test",
+    "test:e2e:chromium": "playwright test --project=chromium --project=mobile-chrome"
   },
   "dependencies": {
     "@opennextjs/cloudflare": "^1.21.0",
@@ -28,6 +31,7 @@
     "server-only": "^0.0.1"
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.0",
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
@@ -39,5 +43,15 @@
   },
   "engines": {
     "node": ">=20"
-  }
+  },
+  "browserslist": [
+    "> 0.5% in IN",
+    "last 2 Chrome versions",
+    "last 2 Edge versions",
+    "last 2 Firefox versions",
+    "Safari >= 15",
+    "iOS >= 15",
+    "Samsung >= 18",
+    "not dead"
+  ]
 }

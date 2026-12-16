@@ -1,0 +1,56 @@
+# CD: after CI passes on main, deploy to Cloudflare Workers (global edge network).
+# One-time setup in GitHub -> Settings -> Secrets and variables -> Actions:
+#   Secrets:   CLOUDFLARE_API_TOKEN (template "Edit Cloudflare Workers"), CLOUDFLARE_ACCOUNT_ID
+#   Variables: NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_ANON_KEY, NEXT_PUBLIC_APP_URL  (optional; empty = demo mode)
+# Runtime secrets (service-role key, Resend, WhatsApp, Telegram, CRON_SECRET) live in Cloudflare:
+#   npx wrangler secret put NAME   (or Workers -> Settings -> Variables and Secrets)
+# If you deploy with Cloudflare "Workers Builds" (Git integration) instead, delete this file to avoid double deploys.
+name: Deploy
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: production
+    env:
+      CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+    steps:
+      - name: Skip when Cloudflare isn't configured
+        if: ${{ env.CF_TOKEN == '' }}
+        run: echo "::notice::Add CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID secrets to enable automatic deploys."
+      - uses: actions/checkout@v4
+        if: ${{ env.CF_TOKEN != '' }}
+      - uses: actions/setup-node@v4
+        if: ${{ env.CF_TOKEN != '' }}
+        with: { node-version: 20, cache: npm }
+      - if: ${{ env.CF_TOKEN != '' }}
+        run: npm ci
+      - name: Build for Cloudflare (OpenNext)
+        if: ${{ env.CF_TOKEN != '' }}
+        run: npx opennextjs-cloudflare build
+        env:
+          NEXT_TELEMETRY_DISABLED: "1"
+          NEXT_PUBLIC_SUPABASE_URL: ${{ vars.NEXT_PUBLIC_SUPABASE_URL }}
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ vars.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
+          NEXT_PUBLIC_APP_URL: ${{ vars.NEXT_PUBLIC_APP_URL }}
+      - name: Deploy
+        if: ${{ env.CF_TOKEN != '' }}
+        run: npx opennextjs-cloudflare deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      - name: Smoke test
+        if: ${{ env.CF_TOKEN != '' && vars.NEXT_PUBLIC_APP_URL != '' }}
+        run: curl -fsS -o /dev/null -w "%{http_code}\n" "${{ vars.NEXT_PUBLIC_APP_URL }}/login"

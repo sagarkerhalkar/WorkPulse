@@ -13,12 +13,14 @@ export default function PersonForm({
   managers,
   departments,
   demo,
+  superAdmin,
 }: {
   action: (s: Result, f: FormData) => Promise<Result>;
   person?: Employee;
   managers: Mgr[];
   departments: string[];
   demo: boolean;
+  superAdmin: boolean;
 }) {
   const [state, formAction, pending] = useActionState(action, null);
   const [show, setShow] = useState(false);
@@ -56,10 +58,12 @@ export default function PersonForm({
         </div>
         <div>
           <label className="label">Access level *</label>
-          <select name="role" defaultValue={person?.role ?? "employee"} className="input">
-            <option value="employee">Employee: sees only their own tasks</option>
-            <option value="manager">Manager: assigns and tracks their team</option>
-            <option value="admin">Admin: CEO / director, sees everything</option>
+          <select name="role" defaultValue={person?.role ?? "member"} className="input">
+            <option value="member">Task Assignee: own tasks</option>
+            <option value="lead">Team Lead: assigns to their team</option>
+            <option value="head">Department Head: assigns to their department</option>
+            <option value="core">Core Team: assigns to their reporting line</option>
+            {(superAdmin || person?.role === "super_admin") && <option value="super_admin">Super Admin: CEO's Office, sees and approves everything</option>}
           </select>
         </div>
         <div><label className="label">City</label><input name="city" defaultValue={person?.city} className="input" placeholder="e.g. Bhopal" /></div>
@@ -87,6 +91,13 @@ export default function PersonForm({
         <div><label className="label">WhatsApp number</label><input name="whatsapp" defaultValue={person?.whatsapp ?? ""} className="input" placeholder="+919876543210" /></div>
         <div className="text-xs leading-relaxed text-white/45 md:pt-6">Email goes to the address above. For Telegram, the person opens the company bot once and sends <b className="text-white/70">/start their-email</b>.</div>
       </fieldset>
+
+      {(superAdmin || person?.tech_admin) && (
+        <label className="flex items-center gap-3 rounded-xl border border-white/10 bg-white/[0.03] p-4 text-sm">
+          <input type="checkbox" name="tech_admin" defaultChecked={person?.tech_admin} className="h-4 w-4 accent-brand-500" />
+          <span><b>Technical admin</b><span className="block text-xs text-white/45">Can manage people and maintain the platform, without business approval authority (e.g. IT Head).</span></span>
+        </label>
+      )}
 
       {editing && (
         <label className="flex items-center gap-3 rounded-xl border border-white/10 bg-white/[0.03] p-4 text-sm">

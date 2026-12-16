@@ -1,4 +1,4 @@
-export const APP_NAME = "WorkPulse";
+export const APP_NAME = "Command Centre";
 export const ORG_NAME = "Next Toppers";
 export const TZ = process.env.APP_TIMEZONE || "Asia/Kolkata";
 

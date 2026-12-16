@@ -9,9 +9,9 @@ const tip = {
 };
 const axis = { stroke: "rgba(255,255,255,.35)", fontSize: 11, tickLine: false, axisLine: false };
 
-export function TrendChart({ data }: { data: { label: string; assigned: number; completed: number }[] }) {
+export function TrendChart({ data }: { data: { label: string; assigned: number; closed: number; onTime: number }[] }) {
   return (
-    <ResponsiveContainer width="100%" height={260}>
+    <ResponsiveContainer width="100%" height={240}>
       <AreaChart data={data} margin={{ left: -20, right: 8, top: 8 }}>
         <defs>
           <linearGradient id="gA" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stopColor="#6366f1" stopOpacity={0.5} /><stop offset="100%" stopColor="#6366f1" stopOpacity={0} /></linearGradient>
@@ -22,7 +22,8 @@ export function TrendChart({ data }: { data: { label: string; assigned: number; 
         <YAxis allowDecimals={false} {...axis} />
         <Tooltip {...tip} />
         <Area type="monotone" dataKey="assigned" name="Assigned" stroke="#818cf8" strokeWidth={2.5} fill="url(#gA)" animationDuration={1400} />
-        <Area type="monotone" dataKey="completed" name="Completed" stroke="#22d3ee" strokeWidth={2.5} fill="url(#gC)" animationDuration={1600} />
+        <Area type="monotone" dataKey="closed" name="Closed" stroke="#22d3ee" strokeWidth={2.5} fill="url(#gC)" animationDuration={1600} />
+        <Area type="monotone" dataKey="onTime" name="Closed on time" stroke="#34d399" strokeWidth={2} fill="none" strokeDasharray="5 4" animationDuration={1800} />
       </AreaChart>
     </ResponsiveContainer>
   );

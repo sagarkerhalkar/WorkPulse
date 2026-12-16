@@ -1,78 +1,127 @@
 "use client";
 
-import { motion } from "framer-motion";
-import { Check, Send } from "lucide-react";
-import { useActionState, useMemo, useState } from "react";
-import { Avatar } from "@/components/ui";
+import { ChevronDown, Plus, Send, Trash2 } from "lucide-react";
+import { useActionState, useState } from "react";
 import { createTaskAction } from "../actions";
 
-type P = { id: string; name: string; title: string; department: string };
+type Opt = { id: string; name: string; sub?: string };
 
-function defaultDeadline() {
-  const d = new Date(Date.now() + 2 * 86_400_000);
-  d.setHours(18, 0, 0, 0);
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+function inDays(d: number, h = 18) {
+  const t = new Date(Date.now() + d * 86_400_000);
+  const p = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit" }).format(t);
+  return `${p}T${String(h).padStart(2, "0")}:00`;
 }
 
-export default function NewTaskForm({ people }: { people: P[] }) {
+export default function NewTaskForm(props: { me: string; assignees: Opt[]; everyone: Opt[]; reviewers: Opt[]; meetings: Opt[]; openTasks: Opt[]; meetingId: string; assigneeId: string }) {
   const [state, action, pending] = useActionState(createTaskAction, null);
-  const [picked, setPicked] = useState<string[]>([]);
-  const [q, setQ] = useState("");
-  const shown = useMemo(() => people.filter((p) => `${p.name} ${p.department} ${p.title}`.toLowerCase().includes(q.toLowerCase())), [people, q]);
-  const toggle = (id: string) => setPicked((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
+  const [assignee, setAssignee] = useState(props.assigneeId);
+  const [subs, setSubs] = useState<{ k: number; title: string; date: string }[]>([{ k: 1, title: "", date: "" }]);
+  const [docs, setDocs] = useState([{ k: 1 }]);
+  const [collab, setCollab] = useState<string[]>([]);
 
   return (
-    <motion.form action={action} initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} className="glass space-y-6 p-6 md:p-8">
+    <form action={action} className="glass space-y-5 p-4 md:p-6">
+      {props.meetingId && <input type="hidden" name="back" value="meeting" />}
       <div>
-        <label className="label">Task title</label>
-        <input name="title" required maxLength={140} className="input text-base" placeholder="e.g. Final board-exam campaign creatives" />
+        <label className="label" htmlFor="title">Task title *</label>
+        <input id="title" name="title" required maxLength={160} className="input text-base" placeholder="e.g. Prepare YouTube Content Calendar" />
       </div>
       <div>
-        <label className="label">Details and expectations</label>
-        <textarea name="description" rows={4} className="input" placeholder="What does done look like? Any links, references or instructions." />
+        <label className="label" htmlFor="description">Requirements and expected outcome</label>
+        <textarea id="description" name="description" rows={3} className="input" placeholder="What exactly should be delivered? What does done look like?" />
       </div>
-      <div className="grid gap-5 md:grid-cols-2">
-        <div>
-          <label className="label">Deadline (IST)</label>
-          <input name="deadline" type="datetime-local" required defaultValue={defaultDeadline()} className="input" />
+
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="sm:col-span-2">
+          <label className="label" htmlFor="assignee_id">Primary assignee *</label>
+          <select id="assignee_id" name="assignee_id" required value={assignee} onChange={(e) => setAssignee(e.target.value)} className="input">
+            <option value="">Choose one accountable owner</option>
+            {props.assignees.map((p) => <option key={p.id} value={p.id}>{p.name} · {p.sub}</option>)}
+          </select>
         </div>
         <div>
-          <label className="label">Priority</label>
-          <select name="priority" defaultValue="medium" className="input">
-            <option value="low">Low</option>
-            <option value="medium">Medium</option>
-            <option value="high">High</option>
-            <option value="critical">Critical</option>
+          <label className="label" htmlFor="deadline">Deadline (IST) *</label>
+          <input id="deadline" name="deadline" type="datetime-local" required defaultValue={inDays(7)} className="input" />
+        </div>
+        <div>
+          <label className="label" htmlFor="priority">Priority</label>
+          <select id="priority" name="priority" defaultValue="high" className="input">
+            <option value="critical">Critical</option><option value="high">High</option><option value="medium">Medium</option><option value="low">Low</option>
+          </select>
+        </div>
+        <div className="sm:col-span-2">
+          <label className="label" htmlFor="meeting_id">From meeting</label>
+          <select id="meeting_id" name="meeting_id" defaultValue={props.meetingId} className="input">
+            <option value="">Not from a meeting</option>
+            {props.meetings.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+          </select>
+        </div>
+        <div className="sm:col-span-2">
+          <label className="label" htmlFor="reviewer_id">Reviewer (approves the work)</label>
+          <select id="reviewer_id" name="reviewer_id" defaultValue={props.me} className="input">
+            {props.reviewers.map((p) => <option key={p.id} value={p.id}>{p.name} · {p.sub}{p.id === props.me ? " (me)" : ""}</option>)}
           </select>
         </div>
       </div>
 
-      <div>
-        <div className="mb-2 flex items-center justify-between">
-          <label className="label mb-0">Assign to {picked.length > 0 && <span className="text-brand-200">· {picked.length} selected</span>}</label>
-          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search people" className="input w-48 py-1.5 text-xs" />
+      <fieldset>
+        <legend className="label">Subtasks / milestones (each with its own deadline)</legend>
+        <div className="space-y-2">
+          {subs.map((s, i) => (
+            <div key={s.k} className="flex gap-2">
+              <span className="grid w-6 shrink-0 place-items-center text-xs text-white/35">{i + 1}</span>
+              <input name="sub_title" value={s.title} onChange={(e) => setSubs(subs.map((x) => (x.k === s.k ? { ...x, title: e.target.value } : x)))} className="input min-w-0 flex-1" placeholder="e.g. Conduct competitor research" aria-label={`Subtask ${i + 1}`} />
+              <input name="sub_deadline" type="datetime-local" value={s.date} onChange={(e) => setSubs(subs.map((x) => (x.k === s.k ? { ...x, date: e.target.value } : x)))} className="input w-[11.5rem] shrink-0 max-sm:w-[9.5rem]" aria-label={`Subtask ${i + 1} deadline`} />
+              <button type="button" onClick={() => setSubs(subs.length > 1 ? subs.filter((x) => x.k !== s.k) : [{ k: Date.now(), title: "", date: "" }])} className="grid w-9 shrink-0 place-items-center rounded-lg text-white/40 hover:bg-white/5 hover:text-rose-300" aria-label="Remove subtask"><Trash2 size={15} /></button>
+            </div>
+          ))}
         </div>
-        {picked.map((id) => <input key={id} type="hidden" name="assigned_to" value={id} />)}
-        <div className="grid max-h-80 gap-2 overflow-y-auto pr-1 sm:grid-cols-2">
-          {shown.map((p) => {
-            const on = picked.includes(p.id);
-            return (
-              <button type="button" key={p.id} onClick={() => toggle(p.id)} className={`flex items-center gap-3 rounded-xl border px-3 py-2.5 text-left transition ${on ? "border-brand-400/60 bg-brand-500/15" : "border-white/5 bg-white/[0.03] hover:bg-white/[0.06]"}`}>
-                <Avatar name={p.name} size={32} />
-                <span className="min-w-0 flex-1"><span className="block truncate text-sm font-medium">{p.name}</span><span className="block truncate text-xs text-white/45">{p.title} · {p.department}</span></span>
-                <span className={`grid h-5 w-5 place-items-center rounded-md border ${on ? "border-brand-400 bg-brand-500" : "border-white/20"}`}>{on && <Check size={13} />}</span>
-              </button>
-            );
-          })}
-        </div>
-        <p className="mt-2 text-xs text-white/40">Pick several people to give each of them their own copy of the task.</p>
-      </div>
+        <button type="button" onClick={() => setSubs([...subs, { k: Date.now(), title: "", date: "" }])} className="mt-2 inline-flex items-center gap-1.5 text-sm text-brand-200 hover:text-white"><Plus size={15} /> Add milestone</button>
+      </fieldset>
 
-      {state?.error && <p className="rounded-xl border border-rose-400/20 bg-rose-500/10 px-4 py-3 text-sm text-rose-200">{state.error}</p>}
-      <div className="flex justify-end">
+      <details className="group rounded-xl border border-white/10 bg-white/[0.02]">
+        <summary className="flex cursor-pointer list-none items-center justify-between px-4 py-3 text-sm font-medium">More options: collaborators, start date, documents, dependencies <ChevronDown size={16} className="transition group-open:rotate-180" /></summary>
+        <div className="grid gap-4 border-t border-white/10 p-4 md:grid-cols-2">
+          <div>
+            <label className="label">Collaborators (contribute, but don't own)</label>
+            {collab.map((c) => <input key={c} type="hidden" name="collaborators" value={c} />)}
+            <div className="max-h-44 space-y-1 overflow-y-auto rounded-xl border border-white/10 p-2">
+              {props.everyone.filter((p) => p.id !== assignee).map((p) => (
+                <label key={p.id} className="flex items-center gap-2 rounded-lg px-2 py-1 text-sm hover:bg-white/5">
+                  <input type="checkbox" checked={collab.includes(p.id)} onChange={(e) => setCollab(e.target.checked ? [...collab, p.id] : collab.filter((x) => x !== p.id))} className="accent-brand-500" />
+                  <span className="truncate">{p.name}</span><span className="ml-auto truncate text-xs text-white/35">{p.sub}</span>
+                </label>
+              ))}
+            </div>
+          </div>
+          <div className="space-y-4">
+            <div><label className="label" htmlFor="start_date">Start date</label><input id="start_date" name="start_date" type="datetime-local" className="input" /></div>
+            <div>
+              <label className="label" htmlFor="dependencies">Depends on (must finish first)</label>
+              <select id="dependencies" name="dependencies" multiple className="input h-28">{props.openTasks.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select>
+              <p className="mt-1 text-[11px] text-white/35">Hold Ctrl (Windows) or ⌘ (Mac) to pick more than one.</p>
+            </div>
+          </div>
+          <div className="md:col-span-2">
+            <label className="label">Supporting documents (Drive, Docs, Sheets links)</label>
+            <div className="space-y-2">
+              {docs.map((d) => (
+                <div key={d.k} className="flex gap-2">
+                  <input name="doc_label" className="input w-1/3" placeholder="Label" aria-label="Document label" />
+                  <input name="doc_url" className="input min-w-0 flex-1" placeholder="https://docs.google.com/…" aria-label="Document link" inputMode="url" />
+                </div>
+              ))}
+            </div>
+            <button type="button" onClick={() => setDocs([...docs, { k: Date.now() }])} className="mt-2 inline-flex items-center gap-1.5 text-sm text-brand-200 hover:text-white"><Plus size={15} /> Add link</button>
+          </div>
+        </div>
+      </details>
+
+      {state?.error && <p role="alert" className="rounded-xl border border-rose-400/20 bg-rose-500/10 px-4 py-3 text-sm text-rose-200">{state.error}</p>}
+      <div className="flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-end">
+        <p className="text-xs text-white/40 sm:mr-auto">Assigned date and task ID are recorded automatically.</p>
         <button disabled={pending} className="btn-primary px-6 py-3"><Send size={16} /> {pending ? "Assigning…" : "Assign and notify"}</button>
       </div>
-    </motion.form>
+    </form>
   );
 }

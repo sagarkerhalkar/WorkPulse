@@ -1,83 +1,104 @@
 "use client";
 
-import { CheckCircle2, Paperclip, Play, RotateCcw, Star } from "lucide-react";
-import { useActionState, useState, useTransition } from "react";
-import type { ProofKind, Status } from "@/lib/types";
-import { addProofAction, reviewAction, updateStatusAction } from "../actions";
+import { AlertOctagon, CalendarClock, CheckCircle2, Hand, Link2, MessageSquare, Pause, Play, RotateCcw, Send, ThumbsUp, XCircle } from "lucide-react";
+import { useState, useTransition, type ReactNode } from "react";
+import type { Status } from "@/lib/types";
+import * as A from "../actions";
 
-export default function TaskActions(props: { taskId: string; status: Status; isOwner: boolean; isAssigner: boolean; hasProof: boolean; reviewed: boolean }) {
-  const { taskId, status, isOwner, isAssigner, hasProof, reviewed } = props;
+type Can = { owner: boolean; collab: boolean; approve: boolean; deadline: boolean; cancel: boolean; hold: boolean; decide: boolean };
+type Pending = { id: string; to: string; reason: string; by: string } | null;
+type Panel = null | "submit" | "update" | "blocker" | "extension" | "changes" | "approve" | "deadline" | "cancel" | "hold" | "doc" | "reject";
+
+function Field({ label, children }: { label: string; children: ReactNode }) {
+  return <label className="block"><span className="label">{label}</span>{children}</label>;
+}
+
+/** Context-aware action panel: shows only what this person may do at this stage of the lifecycle. */
+export default function TaskActions({ id, status, hasDeliverable, late, pending, can }: { id: string; status: Status; deadline: string; hasDeliverable: boolean; late: boolean; pending: Pending; can: Can }) {
+  const [panel, setPanel] = useState<Panel>(null);
   const [msg, setMsg] = useState<{ error?: string; ok?: string } | null>(null);
-  const [note, setNote] = useState("");
   const [busy, start] = useTransition();
-  const [kind, setKind] = useState<ProofKind>("link");
-  const [proofState, proofAction, proofPending] = useActionState(addProofAction, null);
-  const [reviewState, reviewFormAction, reviewPending] = useActionState(reviewAction, null);
-  const [rating, setRating] = useState(0);
+  const [a, setA] = useState("");
+  const [b, setB] = useState("");
+  const [c, setC] = useState("");
 
-  const move = (to: Status) => start(async () => setMsg(await updateStatusAction(taskId, to, note)));
+  const go = (fn: () => Promise<A.Result>) =>
+    start(async () => {
+      const r = await fn();
+      setMsg(r);
+      if (!r?.error) { setPanel(null); setA(""); setB(""); setC(""); }
+    });
+  const open = (p: Panel) => { setPanel(panel === p ? null : p); setMsg(null); };
+  const closed = status === "approved" || status === "cancelled";
+  const working = ["acknowledged", "in_progress", "changes_requested", "assigned"].includes(status);
+
+  const Btn = ({ p, icon: Icon, children, primary, onClick, danger }: { p?: Panel; icon: typeof Play; children: ReactNode; primary?: boolean; onClick?: () => void; danger?: boolean }) => (
+    <button type="button" disabled={busy} onClick={onClick ?? (() => open(p!))} className={`${primary ? "btn-primary" : "btn-ghost"} w-full justify-start ${danger ? "text-rose-200" : ""} ${p && panel === p ? "ring-1 ring-brand-400/50" : ""}`}>
+      <Icon size={16} /> {children}
+    </button>
+  );
+  const confirm = (label: string, onClick: () => void, tone: "primary" | "danger" = "primary") => (
+    <div className="flex gap-2"><button disabled={busy} onClick={onClick} className={tone === "danger" ? "btn flex-1 bg-rose-600 text-white hover:bg-rose-500" : "btn-primary flex-1"}>{busy ? "Saving…" : label}</button><button onClick={() => setPanel(null)} className="btn-ghost">Cancel</button></div>
+  );
+
+  const form: Record<Exclude<Panel, null>, ReactNode> = {
+    submit: (
+      <>
+        <Field label={hasDeliverable ? "Another deliverable link (optional)" : "Final deliverable link *"}><input value={b} onChange={(e) => setB(e.target.value)} inputMode="url" placeholder="https://docs.google.com/…" className="input" /></Field>
+        <Field label="Label"><input value={a} onChange={(e) => setA(e.target.value)} placeholder="e.g. YouTube Content Calendar (Sheet)" className="input" /></Field>
+        {late && <Field label="Why is this late? *"><textarea value={c} onChange={(e) => setC(e.target.value)} rows={2} className="input" placeholder="Mandatory delay explanation" /></Field>}
+        {confirm("Submit for review", () => go(() => A.submitAction(id, a, b, c)))}
+      </>
+    ),
+    update: (<><Field label="Progress update"><textarea value={a} onChange={(e) => setA(e.target.value)} rows={3} className="input" placeholder="What changed since the last update?" /></Field>{confirm("Post update", () => go(() => A.updateAction(id, a)))}</>),
+    doc: (<><Field label="Link"><input value={b} onChange={(e) => setB(e.target.value)} inputMode="url" placeholder="https://…" className="input" /></Field><Field label="Label"><input value={a} onChange={(e) => setA(e.target.value)} className="input" /></Field>{confirm("Add document", () => go(() => A.documentAction(id, a, b)))}</>),
+    blocker: (<><Field label="What is blocking you? *"><textarea value={a} onChange={(e) => setA(e.target.value)} rows={3} className="input" placeholder="Dependency, approval, missing input…" /></Field>{confirm("Report blocker", () => go(() => A.blockerAction(id, a)))}</>),
+    extension: (<><Field label="New date you need (IST) *"><input type="datetime-local" value={b} onChange={(e) => setB(e.target.value)} className="input" /></Field><Field label="Reason *"><textarea value={a} onChange={(e) => setA(e.target.value)} rows={2} className="input" /></Field><p className="text-[11px] text-white/40">The original deadline stays on record. The CEO's Office approves or rejects.</p>{confirm("Request extension", () => go(() => A.extensionAction(id, b, a)))}</>),
+    approve: (<><Field label="Note (optional)"><textarea value={a} onChange={(e) => setA(e.target.value)} rows={2} className="input" placeholder="Feedback for the record" /></Field>{confirm("Approve & close", () => go(() => A.approveAction(id, a)))}</>),
+    changes: (<><Field label="What needs to change? *"><textarea value={a} onChange={(e) => setA(e.target.value)} rows={3} className="input" /></Field>{confirm(status === "approved" ? "Reopen task" : "Request changes", () => go(() => A.changesAction(id, a)))}</>),
+    deadline: (<><Field label="New deadline (IST) *"><input type="datetime-local" value={b} onChange={(e) => setB(e.target.value)} className="input" /></Field><Field label="Reason *"><input value={a} onChange={(e) => setA(e.target.value)} className="input" /></Field>{confirm("Change deadline", () => go(() => A.deadlineAction(id, b, a)))}</>),
+    hold: (<><Field label="Note"><input value={a} onChange={(e) => setA(e.target.value)} className="input" /></Field>{confirm(status === "on_hold" ? "Resume task" : "Put on hold", () => go(() => A.holdAction(id, status !== "on_hold", a)))}</>),
+    cancel: (<><Field label="Reason for cancelling *"><input value={a} onChange={(e) => setA(e.target.value)} className="input" /></Field><p className="text-[11px] text-white/40">Tasks are never deleted. Cancelled tasks stay in the history.</p>{confirm("Cancel task", () => go(() => A.cancelAction(id, a)), "danger")}</>),
+    reject: (<><Field label="Note to the assignee"><input value={a} onChange={(e) => setA(e.target.value)} className="input" /></Field>{confirm("Reject request", () => go(() => A.decideExtensionAction(id, pending!.id, false, a)), "danger")}</>),
+  };
+
+  const buttons: ReactNode[] = [];
+  if (can.owner && status === "assigned") buttons.push(<Btn key="ack" icon={Hand} primary onClick={() => go(() => A.acknowledgeAction(id))}>Acknowledge task</Btn>);
+  if (can.owner && ["acknowledged", "changes_requested", "on_hold"].includes(status)) buttons.push(<Btn key="start" icon={Play} primary={status !== "on_hold"} onClick={() => go(() => A.startAction(id))}>{status === "changes_requested" ? "Start rework" : "Start working"}</Btn>);
+  if (can.owner && status === "blocked") buttons.push(<Btn key="unblock" icon={Play} primary onClick={() => go(() => A.startAction(id))}>Blocker resolved: resume</Btn>);
+  if (can.owner && working) buttons.push(<Btn key="submit" p="submit" icon={Send} primary={status === "in_progress"}>Submit for review</Btn>);
+  if (can.approve && status === "submitted") {
+    buttons.push(<Btn key="approve" p="approve" icon={ThumbsUp} primary>Approve & close</Btn>);
+    buttons.push(<Btn key="changes" p="changes" icon={RotateCcw}>Request changes</Btn>);
+  }
+  if (can.approve && status === "approved") buttons.push(<Btn key="reopen" p="changes" icon={RotateCcw}>Reopen task</Btn>);
+  if ((can.owner || can.collab || can.approve) && !closed) buttons.push(<Btn key="update" p="update" icon={MessageSquare}>Post progress update</Btn>);
+  if ((can.owner || can.collab) && !closed) buttons.push(<Btn key="doc" p="doc" icon={Link2}>Add document link</Btn>);
+  if (can.owner && working) buttons.push(<Btn key="blocker" p="blocker" icon={AlertOctagon}>Report blocker</Btn>);
+  if (can.owner && !closed && status !== "submitted" && !pending) buttons.push(<Btn key="ext" p="extension" icon={CalendarClock}>Request extension</Btn>);
+  if (can.deadline && !closed) buttons.push(<Btn key="deadline" p="deadline" icon={CalendarClock}>Change deadline</Btn>);
+  if (can.hold && !closed && status !== "submitted") buttons.push(<Btn key="hold" p="hold" icon={Pause}>{status === "on_hold" ? "Resume task" : "Put on hold"}</Btn>);
+  if (can.cancel && !closed) buttons.push(<Btn key="cancel" p="cancel" icon={XCircle} danger>Cancel task</Btn>);
 
   return (
-    <aside className="space-y-6">
-      {(isOwner || isAssigner) && (
-        <section className="glass p-6">
-          <h2 className="mb-4 font-semibold">Update status</h2>
-          <textarea value={note} onChange={(e) => setNote(e.target.value)} rows={2} placeholder="Add a note (optional)" className="input mb-3" />
-          <div className="grid gap-2">
-            {isOwner && (status === "not_started" || status === "rework") && (
-              <button disabled={busy} onClick={() => move("in_progress")} className="btn-ghost"><Play size={16} /> Start working</button>
-            )}
-            {isOwner && status !== "completed" && (
-              <button disabled={busy || !hasProof} onClick={() => move("completed")} className="btn-primary"><CheckCircle2 size={16} /> Mark as completed</button>
-            )}
-            {isOwner && status !== "completed" && !hasProof && <p className="text-xs text-white/45">Add proof below to enable completion.</p>}
-            {isAssigner && status === "completed" && (
-              <button disabled={busy} onClick={() => move("rework")} className="btn-ghost text-amber-200"><RotateCcw size={16} /> Send back for rework</button>
-            )}
-            {!isOwner && status !== "completed" && <p className="text-sm text-white/45">Waiting for the owner to finish. They get automatic reminders every morning.</p>}
-          </div>
-          {msg?.error && <p className="mt-3 text-sm text-rose-300">{msg.error}</p>}
-          {msg?.ok && <p className="mt-3 text-sm text-emerald-300">{msg.ok}</p>}
-        </section>
+    <aside className="glass space-y-2 p-4 lg:sticky lg:top-20">
+      <h2 className="mb-1 font-semibold">Actions</h2>
+      {pending && (
+        <div className="rounded-xl border border-amber-400/25 bg-amber-500/10 p-3 text-sm">
+          <p className="text-amber-100"><b>{pending.by}</b> requested an extension to <b>{pending.to}</b>.</p>
+          <p className="mt-1 text-xs text-amber-200/80">{pending.reason}</p>
+          {can.decide && (
+            <div className="mt-2 flex gap-2">
+              <button disabled={busy} onClick={() => go(() => A.decideExtensionAction(id, pending.id, true, ""))} className="btn-primary flex-1 py-2"><CheckCircle2 size={15} /> Approve</button>
+              <button disabled={busy} onClick={() => open("reject")} className="btn-ghost flex-1 py-2">Reject</button>
+            </div>
+          )}
+        </div>
       )}
-
-      {isOwner && status !== "completed" && (
-        <form action={proofAction} className="glass p-6">
-          <h2 className="mb-4 flex items-center gap-2 font-semibold"><Paperclip size={17} /> Add proof</h2>
-          <input type="hidden" name="task_id" value={taskId} />
-          <input type="hidden" name="kind" value={kind} />
-          <div className="mb-3 grid grid-cols-3 gap-1 rounded-xl bg-white/[0.03] p-1 text-sm">
-            {(["link", "photo", "video"] as ProofKind[]).map((k) => (
-              <button type="button" key={k} onClick={() => setKind(k)} className={`rounded-lg py-1.5 capitalize ${kind === k ? "bg-white/10 text-white" : "text-white/50"}`}>{k}</button>
-            ))}
-          </div>
-          <input name="label" placeholder="Short label, e.g. Final creatives" className="input mb-3" />
-          <input name="url" placeholder="https://drive.google.com/…" className="input mb-3" />
-          {kind !== "link" && <input name="file" type="file" accept={kind === "photo" ? "image/*" : "video/*"} className="mb-3 block w-full text-xs text-white/60 file:mr-3 file:rounded-lg file:border-0 file:bg-white/10 file:px-3 file:py-2 file:text-white" />}
-          <button disabled={proofPending} className="btn-ghost w-full">{proofPending ? "Saving…" : "Attach proof"}</button>
-          {proofState?.error && <p className="mt-3 text-sm text-rose-300">{proofState.error}</p>}
-          {proofState?.ok && <p className="mt-3 text-sm text-emerald-300">{proofState.ok}</p>}
-        </form>
-      )}
-
-      {isAssigner && status === "completed" && !reviewed && (
-        <form action={reviewFormAction} className="glass p-6">
-          <h2 className="mb-4 flex items-center gap-2 font-semibold"><Star size={17} /> Rate the work</h2>
-          <input type="hidden" name="task_id" value={taskId} />
-          <input type="hidden" name="rating" value={rating} />
-          <div className="mb-4 flex gap-1">
-            {[1, 2, 3, 4, 5].map((n) => (
-              <button type="button" key={n} onClick={() => setRating(n)} aria-label={`${n} stars`} className="transition hover:scale-110">
-                <Star size={28} className={n <= rating ? "fill-amber-300 text-amber-300" : "text-white/25"} />
-              </button>
-            ))}
-          </div>
-          <textarea name="comment" rows={3} placeholder="Feedback for the owner" className="input mb-3" />
-          <button disabled={reviewPending} className="btn-primary w-full">{reviewPending ? "Saving…" : "Save review"}</button>
-          {reviewState?.error && <p className="mt-3 text-sm text-rose-300">{reviewState.error}</p>}
-          {reviewState?.ok && <p className="mt-3 text-sm text-emerald-300">{reviewState.ok}</p>}
-        </form>
-      )}
+      {buttons.length ? buttons : <p className="text-sm text-white/45">{closed ? "This task is closed." : status === "submitted" ? "Waiting for the reviewer's decision." : "You can view this task. Updates come from the owner and reviewer."}</p>}
+      {panel && <div className="space-y-3 rounded-xl border border-white/10 bg-white/[0.03] p-3">{form[panel]}</div>}
+      {msg?.error && <p role="alert" className="text-sm text-rose-300">{msg.error}</p>}
+      {msg?.ok && <p role="status" className="text-sm text-emerald-300">{msg.ok}</p>}
     </aside>
   );
 }

@@ -1,114 +1,166 @@
-import type { Employee, NotificationLog, Priority, Proof, Status, Task, TaskUpdate } from "./types";
+import type { Activity, Employee, ExtensionRequest, Meeting, NotificationLog, Priority, Status, Subtask, Task } from "./types";
 
-// Deterministic pseudo-random generator so demo data is stable across reloads.
+/**
+ * DEMO DATA — fictional people that mirror the proposal's structure (this repository is public,
+ * so real staff names are never stored here). Real people are added from Team -> Add person.
+ */
+
+const DAY = 86_400_000;
 function rng(seed: number) {
   return () => {
     seed = (seed * 1664525 + 1013904223) % 4294967296;
     return seed / 4294967296;
   };
 }
+const iso = (ms: number) => new Date(ms).toISOString();
 
-const DAY = 86_400_000;
+const P = (
+  id: string, name: string, username: string, role: Employee["role"], title: string, department: string, manager_id: string | null, city = "Bhopal", tech_admin = false,
+): Employee => ({
+  id, name, username, role, title, department, manager_id, city, tech_admin,
+  email: `${username}@example.com`, whatsapp: `+9190000000${id.replace("u", "").padStart(2, "0")}`, telegram_chat_id: null, active: true, joined_at: "2023-04-01",
+});
 
-export const demoEmployees: Employee[] = [
-  { id: "e1", name: "Aarav Mehta", email: "ceo@example.com", username: "ceo", active: true, role: "admin", title: "Chief Executive Officer", department: "Leadership", manager_id: null, whatsapp: "+910000000001", telegram_chat_id: null, city: "Bhopal", joined_at: "2021-04-01" },
-  { id: "e2", name: "Riya Kapoor", email: "director@example.com", username: "director", active: true, role: "admin", title: "Director, Operations", department: "Leadership", manager_id: "e1", whatsapp: "+910000000002", telegram_chat_id: null, city: "Bhopal", joined_at: "2021-06-15" },
-  { id: "e3", name: "Kabir Sharma", email: "marketing.head@example.com", username: "marketing.head", active: true, role: "manager", title: "Head of Marketing", department: "Marketing", manager_id: "e1", whatsapp: "+910000000003", telegram_chat_id: null, city: "Mumbai", joined_at: "2022-01-10" },
-  { id: "e4", name: "Neha Verma", email: "it.head@example.com", username: "it.head", active: true, role: "manager", title: "IT Manager", department: "IT & Studio", manager_id: "e2", whatsapp: "+910000000004", telegram_chat_id: null, city: "Bhopal", joined_at: "2022-03-21" },
-  { id: "e5", name: "Ishaan Gupta", email: "academics.head@example.com", username: "academics.head", active: true, role: "manager", title: "Head of Academics", department: "Academics", manager_id: "e1", whatsapp: "+910000000005", telegram_chat_id: null, city: "Delhi", joined_at: "2021-09-01" },
-  { id: "e6", name: "Ananya Rao", email: "ananya@example.com", username: "ananya", active: true, role: "employee", title: "Content Strategist", department: "Marketing", manager_id: "e3", whatsapp: "+910000000006", telegram_chat_id: null, city: "Mumbai", joined_at: "2023-02-01" },
-  { id: "e7", name: "Dev Malhotra", email: "dev@example.com", username: "dev", active: true, role: "employee", title: "Performance Marketer", department: "Marketing", manager_id: "e3", whatsapp: "+910000000007", telegram_chat_id: null, city: "Bengaluru", joined_at: "2023-07-12" },
-  { id: "e8", name: "Sara Khan", email: "sara@example.com", username: "sara", active: true, role: "employee", title: "Social Media Lead", department: "Marketing", manager_id: "e3", whatsapp: "+910000000008", telegram_chat_id: null, city: "Dubai", joined_at: "2024-01-08" },
-  { id: "e9", name: "Rohan Joshi", email: "rohan@example.com", username: "rohan", active: true, role: "employee", title: "Systems Engineer", department: "IT & Studio", manager_id: "e4", whatsapp: "+910000000009", telegram_chat_id: null, city: "Bhopal", joined_at: "2023-05-02" },
-  { id: "e10", name: "Meera Iyer", email: "meera@example.com", username: "meera", active: true, role: "employee", title: "Studio Lead", department: "IT & Studio", manager_id: "e4", whatsapp: "+910000000010", telegram_chat_id: null, city: "Bhopal", joined_at: "2022-11-15" },
-  { id: "e11", name: "Arjun Nair", email: "arjun@example.com", username: "arjun", active: true, role: "employee", title: "Video Editor", department: "IT & Studio", manager_id: "e4", whatsapp: "+910000000011", telegram_chat_id: null, city: "Pune", joined_at: "2024-04-01" },
-  { id: "e12", name: "Tara Singh", email: "tara@example.com", username: "tara", active: true, role: "employee", title: "Faculty, Science", department: "Academics", manager_id: "e5", whatsapp: "+910000000012", telegram_chat_id: null, city: "Delhi", joined_at: "2022-08-19" },
-  { id: "e13", name: "Vikram Bose", email: "vikram@example.com", username: "vikram", active: true, role: "employee", title: "Faculty, Mathematics", department: "Academics", manager_id: "e5", whatsapp: "+910000000013", telegram_chat_id: null, city: "Kolkata", joined_at: "2023-03-03" },
-  { id: "e14", name: "Priya Desai", email: "priya@example.com", username: "priya", active: true, role: "manager", title: "Head of People", department: "HR", manager_id: "e2", whatsapp: "+910000000014", telegram_chat_id: null, city: "Bhopal", joined_at: "2022-05-09" },
-  { id: "e15", name: "Liam Carter", email: "liam@example.com", username: "liam", active: true, role: "employee", title: "Partnerships, International", department: "Leadership", manager_id: "e2", whatsapp: null, telegram_chat_id: null, city: "London", joined_at: "2025-01-20" },
+export const demoPeople: Employee[] = [
+  P("u1", "Arjun Mehra", "ceo", "super_admin", "CEO & Co-founder", "CEO's Office", null),
+  P("u2", "Kavya Sharma", "ceo.office", "super_admin", "Strategic Initiatives & Communications", "CEO's Office", "u1"),
+  P("u3", "Neha Bansal", "hr.head", "core", "HR Head", "HR", "u1"),
+  P("u4", "Riya Kulkarni", "commerce.head", "core", "Category Head, Commerce & CUET", "Commerce & CUET", "u1"),
+  P("u5", "Karthik Iyer", "humanities.head", "core", "Category Head, Humanities & Science", "Humanities & Science", "u1"),
+  P("u6", "Varun Saxena", "support.head", "core", "Support & Tech Head", "Support & Tech", "u1"),
+  P("u7", "Manish Tiwari", "it.head", "head", "IT Head", "IT", "u1", "Bhopal", true),
+  P("u8", "Pranav Joshi", "thumbnail.head", "head", "Thumbnail Head", "Creative & Production", "u1"),
+  P("u9", "Rahul Verma", "video.tl", "lead", "Video Editing TL", "Creative & Production", "u8"),
+  P("u10", "Sameer Khan", "design.tl", "lead", "Content Designers TL", "Creative & Production", "u8"),
+  P("u11", "Anil Yadav", "studio.tl", "lead", "Studio TL", "Creative & Production", "u7"),
+  P("u12", "Aman Gupta", "aman", "member", "Tech Team", "IT", "u7", "Noida"),
+  P("u13", "Pooja Nair", "pooja", "member", "Video Editor", "Creative & Production", "u9"),
+  P("u14", "Ishita Rao", "ishita", "member", "Content Designer", "Creative & Production", "u10"),
+  P("u15", "Deepak Patel", "deepak", "member", "Support Executive", "Support & Tech", "u6"),
 ];
 
-const TASK_TITLES: Record<string, string[]> = {
-  Marketing: ["Board exam campaign creatives", "YouTube thumbnail A/B test", "Push notification calendar (week)", "Instagram reel series: toppers", "Meta ads budget re-allocation", "Director LinkedIn post", "Landing page copy refresh", "Influencer outreach list"],
-  "IT & Studio": ["Studio camera calibration", "LMS server patching", "Backup verification report", "Lecture recording: Physics ch. 4", "Laptop inventory audit", "Network uptime report", "Edit live-class highlights", "Firewall rule review"],
-  Academics: ["Class 10 sample paper review", "Doubt-session schedule", "Chapter test: Algebra", "NCERT alignment check", "Revision notes PDF", "Mock test analysis"],
-  HR: ["Onboarding kit for new joiners", "Quarterly appraisal forms", "Hiring plan: video editors", "Team offsite proposal"],
-  Leadership: ["Investor update deck", "Partnership MoU draft", "Quarterly OKR review", "International expansion memo"],
+const TITLES: Record<string, string[]> = {
+  HR: ["Recruitment requirements review", "Appraisal cycle plan", "Onboarding checklist refresh", "Hiring plan: video editors"],
+  "Commerce & CUET": ["Commerce campaign strategy", "CUET content planning", "Educator integration plan", "Monthly category review"],
+  "Humanities & Science": ["Class 10 to 11 transition strategy", "Board exam revision series", "Science doubt-session schedule", "NCERT alignment audit"],
+  "Support & Tech": ["Support escalation workflow", "Refund SLA review", "Ticket tagging cleanup", "Parent helpline script"],
+  IT: ["Task notification integration", "LMS server patching", "Backup verification report", "Laptop inventory audit"],
+  "Creative & Production": ["Thumbnail design guidelines", "Board exam reels edit", "Studio lighting upgrade", "Live-class highlights edit"],
+  "CEO's Office": ["Investor update deck", "Partnership MoU draft"],
 };
 
-function build() {
-  const r = rng(42);
+export function demoSeed() {
+  const r = rng(7);
   const now = Date.now();
+  const people = structuredClone(demoPeople);
   const tasks: Task[] = [];
-  const updates: TaskUpdate[] = [];
-  const proofs: Proof[] = [];
-  const notifications: NotificationLog[] = [];
-  const priorities: Priority[] = ["low", "medium", "medium", "high", "high", "critical"];
-  const doers = demoEmployees.filter((e) => e.role !== "admin" || e.id === "e15");
+  const subtasks: Subtask[] = [];
+  const activity: Activity[] = [];
+  const extension_requests: ExtensionRequest[] = [];
+  const notification_log: NotificationLog[] = [];
+  const supers = ["u1", "u2"];
   let n = 0;
+  let a = 0;
 
-  for (let i = 0; i < 140; i++) {
-    const doer = doers[Math.floor(r() * doers.length)];
-    const assigner = demoEmployees.find((e) => e.id === doer.manager_id) ?? demoEmployees[0];
-    const titles = TASK_TITLES[doer.department] ?? TASK_TITLES.Leadership;
-    // a fifth of tasks are fresh (this week), the rest spread over ~6 months
-    const createdAgo = i % 5 === 0 ? Math.floor(r() * 6) : Math.floor(r() * 180);
-    const created = now - createdAgo * DAY - Math.floor(r() * DAY);
-    const deadline = created + (2 + Math.floor(r() * 10)) * DAY;
-    let status: Status;
-    const roll = r();
-    const daysLate = (now - deadline) / DAY;
-    if (deadline < now && daysLate > 12) status = "completed"; // old work has been closed
-    else if (deadline < now) status = roll < 0.55 ? "completed" : roll < 0.7 ? "rework" : roll < 0.9 ? "in_progress" : "not_started";
-    else status = roll < 0.3 ? "completed" : roll < 0.7 ? "in_progress" : "not_started";
+  const meetings: Meeting[] = [
+    { id: "m1", title: "Core Team Review Meeting", held_at: iso(now - 30 * DAY), chair_id: "u1", minutes_by: "u2", attendees: ["u1", "u2", "u3", "u4", "u5", "u6", "u7"], agenda: "Quarterly priorities\nHiring\nSupport backlog", decisions: "Freeze Q1 content calendar by month end\nOpen 3 video editor positions\nCreate a support escalation workflow", minutes: "Discussed Q1 priorities. Hiring approved for video editors. Support backlog to be cleared with an escalation workflow.", minutes_link: null, created_at: iso(now - 30 * DAY) },
+    { id: "m2", title: "Core Team Review Meeting", held_at: iso(now - 9 * DAY), chair_id: "u1", minutes_by: "u2", attendees: ["u1", "u2", "u4", "u5", "u6", "u7", "u8"], agenda: "Board exam season\nYouTube strategy\nNotifications platform", decisions: "Prepare YouTube content calendar\nClass 10 to 11 transition strategy is critical\nIntegrate task notifications", minutes: "Board-exam season plan reviewed. YouTube calendar owner confirmed. IT to integrate WhatsApp notifications.", minutes_link: null, created_at: iso(now - 9 * DAY) },
+    { id: "m3", title: "Creative & Production Sync", held_at: iso(now - 2 * DAY), chair_id: "u2", minutes_by: "u2", attendees: ["u2", "u8", "u9", "u10", "u11"], agenda: "Thumbnail standards\nStudio schedule", decisions: "Publish thumbnail guidelines\nStudio lighting upgrade this month", minutes: "Agreed on a single thumbnail standard and a studio upgrade timeline.", minutes_link: null, created_at: iso(now - 2 * DAY) },
+  ];
+
+  const log = (task_id: string, actor_id: string, action: string, at: number, detail: string | null = null) =>
+    activity.push({ id: `a${++a}`, task_id, actor_id, action, detail, at: iso(at) });
+
+  function make(o: {
+    title: string; assignee: string; by?: string; priority: Priority; created: number; deadline: number; status: Status; meeting?: string | null;
+    subs?: [string, number, boolean][]; collaborators?: string[]; desc?: string; late?: boolean; extended?: number;
+  }) {
     const id = `t${++n}`;
-    const started = status === "not_started" ? null : created + Math.floor(r() * DAY);
-    const lateness = r() < 0.22 ? (1 + Math.floor(r() * 3)) * DAY : -Math.floor(r() * 2 * DAY);
-    const completed = status === "completed" ? Math.min(now, deadline + lateness) : null;
-    const rating = status === "completed" && r() > 0.15 ? 3 + Math.floor(r() * 3) : null;
-    tasks.push({
-      id,
-      title: titles[Math.floor(r() * titles.length)],
-      description: "Deliver as discussed in the weekly review. Attach the final link or files as proof when done.",
-      priority: priorities[Math.floor(r() * priorities.length)],
-      status,
-      assigned_by: assigner.id,
-      assigned_to: doer.id,
-      department: doer.department,
-      deadline: new Date(deadline).toISOString(),
-      created_at: new Date(created).toISOString(),
-      started_at: started ? new Date(started).toISOString() : null,
-      completed_at: completed ? new Date(completed).toISOString() : null,
-      rating,
-      review_comment: rating ? (rating >= 5 ? "Excellent work, exactly what we needed." : rating === 4 ? "Good job. Minor polish next time." : "Okay, but needs more attention to detail.") : null,
-    });
-    updates.push({ id: `u${id}a`, task_id: id, from_status: null, to_status: "not_started", by: assigner.id, at: new Date(created).toISOString(), note: "Task assigned" });
-    if (started) updates.push({ id: `u${id}b`, task_id: id, from_status: "not_started", to_status: "in_progress", by: doer.id, at: new Date(started).toISOString(), note: null });
-    if (status === "rework") updates.push({ id: `u${id}r`, task_id: id, from_status: "completed", to_status: "rework", by: assigner.id, at: new Date(Math.min(now, deadline)).toISOString(), note: "Please revise and resubmit" });
-    if (completed) {
-      updates.push({ id: `u${id}c`, task_id: id, from_status: "in_progress", to_status: "completed", by: doer.id, at: new Date(completed).toISOString(), note: "Submitted with proof" });
-      proofs.push({ id: `p${id}`, task_id: id, kind: r() < 0.6 ? "link" : r() < 0.5 ? "photo" : "video", url: "https://drive.google.com/", label: "Final deliverable", by: doer.id, at: new Date(completed).toISOString() });
-    }
+    const owner = people.find((p) => p.id === o.assignee)!;
+    const by = o.by ?? (supers.includes(owner.manager_id ?? "") || !owner.manager_id ? "u2" : owner.manager_id!);
+    const year = new Date(o.created).getFullYear();
+    const reviewer = supers.includes(by) ? "u2" : by;
+    const ack = o.status === "assigned" ? null : o.created + 3 * 3_600_000;
+    const started = ["assigned", "acknowledged"].includes(o.status) ? null : o.created + DAY / 2;
+    const submitted = ["submitted", "approved", "changes_requested"].includes(o.status) ? Math.min(now - 3_600_000, o.late ? o.deadline + 2 * DAY : o.deadline - DAY / 2) : null;
+    const approved = o.status === "approved" ? Math.min(now, (submitted ?? now) + DAY / 3) : null;
+    const original = o.deadline - (o.extended ?? 0) * DAY;
+    const t: Task = {
+      id, code: `NT-${year}-${String(n).padStart(3, "0")}`, title: o.title,
+      description: o.desc ?? "Deliver as agreed in the meeting. Attach the final link as the deliverable and submit for review.",
+      assigned_by: by, assignee_id: o.assignee, collaborators: o.collaborators ?? [], reviewer_id: reviewer, department: owner.department,
+      meeting_id: o.meeting ?? null, priority: o.priority, status: o.status, created_at: iso(o.created), start_date: iso(o.created + DAY),
+      deadline: iso(o.deadline), original_deadline: iso(original), extension_count: o.extended ? 1 : 0,
+      acknowledged_at: ack ? iso(ack) : null, started_at: started ? iso(started) : null,
+      submitted_at: submitted ? iso(submitted) : null, first_submitted_at: submitted ? iso(submitted) : null,
+      approved_at: approved ? iso(approved) : null, cancelled_at: null,
+      delay_reason: o.late && submitted ? "Waiting on inputs from another team." : null,
+      last_activity_at: iso(approved ?? submitted ?? started ?? ack ?? o.created),
+      documents: [{ label: "Brief", url: "https://docs.google.com/" }], dependencies: [],
+      deliverables: submitted ? [{ label: "Final deliverable", url: "https://drive.google.com/", by: o.assignee, at: iso(submitted) }] : [],
+    };
+    tasks.push(t);
+    (o.subs ?? []).forEach(([title, d, done], i) =>
+      subtasks.push({ id: `${id}s${i}`, task_id: id, title, deadline: iso(o.created + d * DAY), done, completed_at: done ? iso(o.created + (d - 0.3) * DAY) : null, position: i }),
+    );
+    log(id, by, "assigned", o.created, `Assigned to ${owner.name}`);
+    if (ack) log(id, o.assignee, "acknowledged", ack);
+    if (started) log(id, o.assignee, "started", started);
+    if (o.extended) log(id, "u2", "deadline_changed", o.created + 2 * DAY, `Extended by ${o.extended} days (approved request)`);
+    if (submitted) log(id, o.assignee, "submitted", submitted, o.late ? "Late: Waiting on inputs from another team." : null);
+    if (o.status === "changes_requested") log(id, reviewer, "changes_requested", (submitted ?? now) + 3_600_000, "Please add the competitor benchmark.");
+    if (approved) log(id, reviewer, "approved", approved);
+    if (o.status === "blocked") log(id, o.assignee, "blocked", now - DAY, "Waiting for WhatsApp template approval from Meta.");
+    return t;
   }
 
-  const kinds = ["task_assigned", "daily_summary", "overdue_alert", "weekly_report"];
-  const chans = ["email", "whatsapp", "telegram"] as const;
-  for (let i = 0; i < 40; i++) {
-    const e = demoEmployees[Math.floor(r() * demoEmployees.length)];
-    const kind = kinds[Math.floor(r() * kinds.length)];
-    notifications.push({
-      id: `n${i}`,
-      employee_id: e.id,
-      channel: chans[Math.floor(r() * 3)],
-      kind,
-      subject: kind.replace("_", " "),
-      status: r() < 0.92 ? "sent" : "failed",
-      detail: null,
-      at: new Date(now - Math.floor(r() * 7 * DAY)).toISOString(),
-    });
+  // ---- the proposal's showcase tasks (current) ----
+  const yt = make({
+    title: "Prepare YouTube Content Calendar", assignee: "u4", by: "u2", priority: "high", created: now - 2 * DAY, deadline: now + 6 * DAY, status: "in_progress", meeting: "m2",
+    desc: "Build the YouTube content calendar for the board-exam season. Final deliverable: Google Sheet with weekly slots, owners and topics.",
+    subs: [["Curate content ideas", 1, true], ["Conduct competitor research", 2, false], ["Finalise content buckets", 3, false], ["Prepare content calendar", 6, false], ["Submit final Google Sheet", 8, false]],
+    collaborators: ["u10"],
+  });
+  yt.documents.push({ label: "Last season's calendar", url: "https://sheets.google.com/" });
+  make({ title: "Class 10 to 11 transition strategy", assignee: "u5", priority: "critical", created: now - 8 * DAY, deadline: now - DAY, status: "in_progress", meeting: "m2", subs: [["Student survey summary", 3, true], ["Draft strategy deck", 6, false]] });
+  make({ title: "Support escalation workflow", assignee: "u6", priority: "high", created: now - 3 * DAY, deadline: now + 4 * DAY, status: "assigned", meeting: "m1" });
+  make({ title: "Recruitment requirements review", assignee: "u3", priority: "medium", created: now - 6 * DAY, deadline: now + 2 * DAY, status: "submitted", meeting: "m1" });
+  const notif = make({ title: "Task notification integration", assignee: "u12", by: "u7", priority: "high", created: now - 4 * DAY, deadline: now + 7 * DAY, status: "blocked", meeting: "m2", subs: [["Email provider setup", 2, true], ["WhatsApp templates approved", 5, false], ["Cron jobs live", 7, false]] });
+  make({ title: "Thumbnail design guidelines", assignee: "u8", priority: "medium", created: now - 10 * DAY, deadline: now - 2 * DAY, status: "approved", meeting: "m3" });
+  make({ title: "Commerce campaign strategy", assignee: "u4", priority: "high", created: now - 12 * DAY, deadline: now - 4 * DAY, status: "acknowledged", meeting: "m1" });
+  make({ title: "CUET content planning", assignee: "u4", priority: "medium", created: now - 10 * DAY, deadline: now - 2 * DAY, status: "in_progress" });
+  make({ title: "Studio lighting upgrade", assignee: "u11", priority: "medium", created: now - 2 * DAY, deadline: now + 1 * DAY, status: "in_progress", meeting: "m3", subs: [["Get 3 vendor quotes", 1, true], ["Install & test", 3, false]] });
+  make({ title: "Board exam reels edit", assignee: "u13", priority: "high", created: now - 5 * DAY, deadline: now + 2 * DAY, status: "changes_requested", late: false });
+  make({ title: "Monthly category review", assignee: "u4", priority: "medium", created: now - 4 * DAY, deadline: now + 12 * DAY, status: "submitted" });
+  make({ title: "Hiring plan: video editors", assignee: "u3", priority: "high", created: now - 20 * DAY, deadline: now + 3 * DAY, status: "in_progress", meeting: "m1", extended: 5 });
+  notif.dependencies = [];
+
+  // ---- history over ~6 months for analytics ----
+  const doers = people.filter((p) => p.role !== "super_admin");
+  const prios: Priority[] = ["critical", "high", "high", "medium", "medium", "low"];
+  for (let i = 0; i < 150; i++) {
+    const p = doers[Math.floor(r() * doers.length)];
+    const created = now - (6 + Math.floor(r() * 175)) * DAY;
+    const deadline = created + (3 + Math.floor(r() * 10)) * DAY;
+    const late = r() < 0.27;
+    const roll = r();
+    const status: Status = roll < 0.94 ? "approved" : "cancelled";
+    const list = TITLES[p.department] ?? TITLES["CEO's Office"];
+    const t = make({ title: list[Math.floor(r() * list.length)], assignee: p.id, priority: prios[Math.floor(r() * prios.length)], created, deadline, status, late, meeting: r() < 0.35 ? (r() < 0.5 ? "m1" : "m2") : null });
+    if (status === "cancelled") Object.assign(t, { cancelled_at: iso(deadline), last_activity_at: iso(deadline) });
   }
-  notifications.sort((a, b) => b.at.localeCompare(a.at));
-  return { tasks, updates, proofs, notifications };
+  tasks.sort((x, y) => y.created_at.localeCompare(x.created_at));
+
+  extension_requests.push({ id: "x1", task_id: "t2", requested_by: "u5", current_deadline: tasks.find((t) => t.id === "t2")!.deadline, requested_deadline: iso(now + 3 * DAY), reason: "Survey responses from two centres are still pending.", status: "pending", decided_by: null, decided_at: null, created_at: iso(now - 6 * 3_600_000) });
+
+  const msg = (employee_id: string, kind: string, subject: string, task_id: string | null, hoursAgo: number, channel: NotificationLog["channel"] = "app") =>
+    notification_log.push({ id: `n${notification_log.length + 1}`, employee_id, task_id, channel, kind, subject, body: null, status: "sent", detail: null, dedupe_key: null, read_at: null, at: iso(now - hoursAgo * 3_600_000) });
+  msg("u4", "task_assigned", "New task: Prepare YouTube Content Calendar", "t1", 48);
+  msg("u4", "task_assigned", "New task: Prepare YouTube Content Calendar", "t1", 48, "whatsapp");
+  msg("u2", "deadline_missed", "Deadline missed: Class 10 to 11 transition strategy", "t2", 20);
+  msg("u2", "submitted", "Submitted for review: Recruitment requirements review", "t4", 30);
+  msg("u2", "extension_requested", "Extension requested: Class 10 to 11 transition strategy", "t2", 6);
+  msg("u6", "ack_reminder", "Please acknowledge: Support escalation workflow", "t3", 40, "whatsapp");
+
+  return { employees: people, tasks, subtasks, activity, extension_requests, meetings, notification_log };
 }
-
-export const demoSeed = build;

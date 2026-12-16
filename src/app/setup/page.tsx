@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { isSupabaseConfigured } from "@/lib/config";
-import { countPeople } from "@/lib/repo";
+import { countPeople } from "@/lib/people";
 import SetupForm from "./SetupForm";
 
 export const metadata = { title: "First-time setup" };
