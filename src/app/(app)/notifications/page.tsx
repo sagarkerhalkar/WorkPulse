@@ -7,6 +7,7 @@ import { canManagePeople, isSuper } from "@/lib/permissions";
 import { getCurrentUser, listAllPeople } from "@/lib/people";
 import { all } from "@/lib/store";
 import MarkRead from "./MarkRead";
+import TestPanel from "./TestPanel";
 
 export const metadata = { title: "Inbox" };
 
@@ -52,6 +53,7 @@ export default async function InboxPage() {
   return (
     <div className="mx-auto max-w-5xl">
       <PageHeader title="Inbox" subtitle={`${unread} unread`} action={unread > 0 && <MarkRead />} />
+      <TestPanel admin={admin} />
       <section className="glass min-w-0 p-4 md:p-5">
         <Tabs
           tabs={[

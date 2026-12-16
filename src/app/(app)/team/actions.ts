@@ -24,6 +24,7 @@ function readPerson(form: FormData): PersonInput {
     manager_id: s("manager_id") || null,
     city: s("city"),
     whatsapp: s("whatsapp") || null,
+    telegram_chat_id: s("telegram_chat_id") || null,
   };
 }
 

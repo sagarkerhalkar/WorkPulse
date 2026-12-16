@@ -105,6 +105,17 @@ test("admin can disable and re-enable a login from the people list", async ({ pa
   await expect(page.getByText(/Amit can sign in again/)).toBeVisible();
 });
 
+test("notification test buttons work and show in the delivery log", async ({ page, context, baseURL }) => {
+  await as(context, baseURL!, "u2");
+  await page.goto("/notifications");
+  await page.getByRole("button", { name: "Send me a test" }).click();
+  await expect(page.getByText(/Sent to your/)).toBeVisible();
+  await page.getByRole("button", { name: "Run reminder check now" }).click();
+  await expect(page.getByText(/Reminder check done/)).toBeVisible();
+  await page.getByRole("tab", { name: /Delivery log/ }).click();
+  await expect(page.getByText("Test from Command Centre").first()).toBeVisible();
+});
+
 test("assignee cannot see other people's tasks, the team admin, or change deadlines", async ({ page, context, baseURL }) => {
   await as(context, baseURL!, "u12");
   expect((await page.goto("/tasks/t1"))?.status()).toBe(404);

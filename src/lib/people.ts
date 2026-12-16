@@ -40,7 +40,7 @@ export async function resolveLoginEmail(idOrEmail: string): Promise<string | nul
   return (await listPeople()).find((e) => e.username === v)?.email ?? null;
 }
 
-export type PersonInput = Pick<Employee, "name" | "email" | "username" | "role" | "tech_admin" | "title" | "department" | "manager_id" | "city" | "whatsapp">;
+export type PersonInput = Pick<Employee, "name" | "email" | "username" | "role" | "tech_admin" | "title" | "department" | "manager_id" | "city" | "whatsapp"> & { telegram_chat_id?: string | null };
 
 /** Creates the login (with the password the admin chooses) and the profile. */
 /**
@@ -78,7 +78,7 @@ export async function createPerson(input: PersonInput, password: string): Promis
   if (active.some((e) => e.email.toLowerCase() === input.email.toLowerCase())) throw new Error("An active person already uses this email.");
   if (input.username && active.some((e) => e.username === input.username)) throw new Error("This username is already taken by an active person.");
   const renamedOld = await freeUpFromDisabled(input, everyone);
-  const base = { ...input, telegram_chat_id: null, active: true, joined_at: new Date().toISOString().slice(0, 10) };
+  const base = { ...input, telegram_chat_id: input.telegram_chat_id ?? null, active: true, joined_at: new Date().toISOString().slice(0, 10) };
   if (!isSupabaseConfigured) return { ...(await insert("employees", base)), renamedOld };
   const sb = supabaseAdmin();
   const { data: auth, error } = await sb.auth.admin.createUser({ email: input.email, password, email_confirm: true, user_metadata: { name: input.name } });

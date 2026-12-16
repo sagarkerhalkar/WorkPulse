@@ -42,6 +42,31 @@ The app finds a **free port** by itself (3000, 3001, 3002 …) and prints the ad
 
 Without a database, the app runs in **demo mode** with sample data. You choose who to sign in as, and the **Preview as** menu at the top switches between roles, like the concept prototype does.
 
+## Updating to the latest version (Windows)
+Keep **one** folder (for example `D:\WorkPulse`). To update it, double-click **`update.bat`** in that folder. The script then:
+1. stops the running app
+2. repairs Git if Windows put `desktop.ini` files inside it
+3. downloads the latest code into the same folder (your `.env.local` keys are kept)
+4. deletes old duplicate copies (`D:\CommandCentre`, `D:\NTCommandCentre`)
+5. starts the app
+
+## Testing notifications
+* In the app, go to **Inbox → Test notifications**.
+  * **Send me a test** sends a message to yourself on every channel.
+  * **Run reminder check now** runs the hourly escalation check straight away.
+  * **Send Monday report now** sends the weekly report straight away.
+* The **Delivery log** tab shows the result for each channel: *sent*, *skipped* (no API key yet) or *failed* (with the reason).
+* **Telegram (free, the quickest to try):**
+  1. In Telegram, open **@BotFather**, send `/newbot` and copy the token.
+  2. Add `TELEGRAM_BOT_TOKEN=...` to `.env.local` and restart the app.
+  3. Open your bot and press **Start**, then link it to your account. On a PC (localhost), Telegram can't reach the webhook, so set your chat ID by hand: get it from `https://api.telegram.org/bot<TOKEN>/getUpdates` and paste it into your profile.
+* **Email (free tier):** create a key at resend.com and set `RESEND_API_KEY`. Until your domain is verified, use `EMAIL_FROM="Command Centre <onboarding@resend.dev>"`; in that mode Resend only delivers to your own sign-up email address.
+* **WhatsApp:** in the Meta developer console, add the WhatsApp product. It gives you a free **test number** that can message up to 5 verified phone numbers using the `hello_world` template. Set `WHATSAPP_TOKEN` and `WHATSAPP_PHONE_NUMBER_ID`.
+
+## Google Calendar sync
+* **Automatic, for everyone (needs the live site, not localhost):** in **Calendar → Sync with Google Calendar**, each person copies their personal feed link and adds it in Google Calendar under *Other calendars → + → From URL*. Their task deadlines and meetings then appear and stay updated automatically. Google refreshes the feed every few hours.
+* **Instant, with invites and Meet links (one-time IT setup):** create a Google Cloud service account, enable the Google Calendar API, and give it domain-wide delegation in Google Workspace Admin (scope `https://www.googleapis.com/auth/calendar`). Then set `GOOGLE_SERVICE_ACCOUNT_EMAIL`, `GOOGLE_PRIVATE_KEY` and `GOOGLE_IMPERSONATE_EMAIL`. After that, every meeting is created in Google Calendar straight away with a Meet link, attendees get invites, and task deadlines are added as events.
+
 ## 2. Go live
 
 ### a) Database: Supabase (free tier is fine)
